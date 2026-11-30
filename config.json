@@ -1,0 +1,11 @@
+{
+  "host": "127.0.0.1",
+  "port": 8000,
+  "bypass_system_proxy": false,
+  "auto_discover_all_etfs": true,
+  "startup_kline_days": 2500,
+  "startup_kline_top_n": 260,
+  "startup_share_days": 250,
+  "auto_open_browser": true,
+  "enable_em_push2_iopv": false
+}

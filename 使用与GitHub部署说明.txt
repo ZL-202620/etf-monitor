@@ -1,0 +1,47 @@
+================================================================
+  A股全维度 ETF 实时监测台 v2.0.1（统一启动台 · 本地+GitHub双模版）
+================================================================
+
+【一、快速覆盖升级（保留你的 .venv 与 10 年历史数据库）】
+1. 先关闭所有正在运行的监测台黑色命令行窗口。
+2. 删除原目录里旧的几个多余 .bat 文件（如「直连模式启动」「本地预览静态版」「一键导出并推送GitHub」）。
+3. 将本压缩包里的所有文件和文件夹（含 docs/ 和 .github/）解压覆盖到原监测台目录即可。
+   ※ 原有 .venv 虚拟环境和 etf_monitor.db 数据库会被 100% 保留！
+
+【二、现在文件夹里只需要点 1 个文件：双击启动.bat】
+双击「双击启动.bat」后，3 秒不按键会自动以直连模式启动本地动态版；也可在 3 秒内按数字切换：
+  [1] 启动本地动态版 - 直连绕过代理（默认，3秒自动启动，http://127.0.0.1:8000）
+  [2] 启动本地动态版 - 使用系统当前网络
+  [3] 本地预览纯静态实时版（http://127.0.0.1:8001，验证 GitHub Pages 效果）
+  [4] 导出本地已有数据并推送 GitHub Pages（约 2 秒）
+  [5] 国内直连增量更新最新日K/份额并推送 GitHub Pages（GitHub Actions 漏数时兜底推荐）
+
+※ 新增防重复启动保护：如果 8000 端口已经在运行，再次双击不会报错或冲突，而是自动为你打开浏览器页面。
+
+【三、首次部署到 GitHub Pages（4 步完成）】
+第 1 步：导出静态数据包
+   双击「双击启动.bat」→ 按数字 4，确认 docs\data\ 下生成 recent.json 和 history_10y.json。
+
+第 2 步：在 GitHub 新建仓库
+   登录 GitHub → 右上角 + → New repository：
+   - Repository name 填：etf-monitor
+   - 选择 Public（免费 GitHub Pages 要求公开；.gitignore 已屏蔽本地数据库和虚拟环境，不含隐私）
+   - 不要勾选 Add a README，点击 Create repository。
+
+第 3 步：首次绑定并推送到 GitHub（推送后才会出现 main 分支）
+   在项目文件夹空白处右键 → 在终端中打开，依次执行（替换为你的仓库地址）：
+     git init
+     git branch -M main
+     git remote add origin https://github.com/你的用户名/etf-monitor.git
+     git add .
+     git commit -m "init: ETF monitor v2.0.1"
+     git push -u origin main
+
+第 4 步：开启 GitHub Pages 与 Actions 自动更新
+   1) 仓库 → Settings → Pages：
+      - Source 选「Deploy from a branch」
+      - Branch 选「main」，右侧目录选「/docs」，点 Save。
+      - 等约 1 分钟，顶部出现 https://你的用户名.github.io/etf-monitor/ 即可手机/电脑随时打开。
+   2) 仓库 → Settings → Actions → General → Workflow permissions：
+      - 勾选「Read and write permissions」并 Save。
+      - 此后每个交易日北京时间 08:55 和 15:25 自动增量更新并刷新在线网页。

@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A股全维度 ETF 实时监测台 v2.1 (全市场自动归类动态版)</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9; --card: #ffffff; --border: #e5e7eb; --text: #111827; --sub: #6b7280;
+      --up: #dc2626; --up-bg: #fef2f2; --down: #16a34a; --down-bg: #f0fdf4;
+      --purple: #7e22ce; --purple-bg: #faf5ff;
+      --blue: #2563eb; --amber: #d97706; --amber-bg: #fffbeb;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); font-size: 13px; }
+    .topbar {
+      position: sticky; top: 0; z-index: 50; background: #fff; border-bottom: 1px solid var(--border);
+      padding: 10px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { font-size: 16px; font-weight: 800; letter-spacing: -0.2px; }
+    .pill { font-size: 11px; padding: 3px 9px; border-radius: 99px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
+    .pill-live { background: #fef2f2; color: var(--up); }
+    .pill-closed { background: #f3f4f6; color: #4b5563; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .seg { display: inline-flex; background: #f3f4f6; padding: 3px; border-radius: 8px; }
+    .seg button {
+      border: none; background: transparent; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+      font-size: 12px; color: #374151; font-weight: 500;
+    }
+    .seg button.active { background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08); font-weight: 700; }
+    .btn {
+      border: 1px solid var(--border); background: #fff; padding: 5px 10px; border-radius: 7px;
+      cursor: pointer; font-size: 12px; color: #374151;
+    }
+    .btn:hover { background: #f9fafb; border-color: #cbd5e1; }
+    .btn-primary { background: #111827; color: #fff; border-color: #111827; }
+    .btn-primary:hover { background: #1f2937; }
+    .seg-wrap { position: relative; display: inline-flex; align-items: center; }
+    .popover {
+      position: absolute; top: calc(100% + 8px); right: 0; z-index: 90; width: 320px;
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 13px 14px;
+      box-shadow: 0 14px 36px rgba(15,23,42,.16); display: none;
+    }
+    .popover.show { display: block; }
+    .pop-title { font-size: 13px; font-weight: 800; color: #111827; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    .pop-sec { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #f1f5f9; }
+    .pop-sec:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+    .pop-label { font-size: 11px; color: var(--sub); font-weight: 600; margin-bottom: 6px; }
+    .pop-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+    .pop-chip {
+      border: 1px solid var(--border); background: #f9fafb; border-radius: 6px; padding: 3px 8px;
+      font-size: 11px; cursor: pointer; color: #374151; font-weight: 600;
+    }
+    .pop-chip:hover { background: #111827; color: #fff; border-color: #111827; }
+    .pop-row { display: flex; align-items: center; gap: 6px; }
+    .pop-input {
+      border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px 8px; font-size: 12px;
+      color: #111827; background: #fff; flex: 1; min-width: 0;
+    }
+    .custom-banner {
+      background: #eff6ff; border: 1px solid #93c5fd; color: #1e3a8a; border-radius: 9px;
+      padding: 8px 13px; margin-bottom: 12px; font-size: 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    th.col-custom { background: #eff6ff !important; color: #1d4ed8 !important; }
+    td.col-custom { background: #f8fbff; }
+    .col-custom-hidden { display: none; }
+    .status-bar {
+      background: #fff; border-bottom: 1px solid var(--border); padding: 6px 18px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+      font-size: 12px; color: var(--sub);
+    }
+
+    /* 国家队动向提醒雷达条 */
+    .nt-radar {
+      background: linear-gradient(90deg, #fff7ed 0%, #fef2f2 50%, #faf5ff 100%);
+      border: 1px solid #fed7aa; border-radius: 10px; padding: 10px 14px; margin-bottom: 14px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    }
+    .nt-title { font-weight: 800; font-size: 13px; color: #9a3412; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .nt-list { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+    .nt-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px;
+      font-size: 12px; cursor: pointer; border: 1px solid transparent; transition: transform .12s, box-shadow .12s;
+    }
+    .nt-chip:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(0,0,0,.08); }
+    .nt-chip.entry { background: #fff; border-color: #fca5a5; color: #991b1b; }
+    .nt-chip.exit { background: #fff; border-color: #d8b4fe; color: #6b21a8; }
+    .nt-chip.intraday_entry { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+    .nt-badge { font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 4px; }
+    .nt-chip.entry .nt-badge { background: #dc2626; color: #fff; }
+    .nt-chip.exit .nt-badge { background: #7e22ce; color: #fff; }
+    .nt-chip.intraday_entry .nt-badge { background: #d97706; color: #fff; }
+
+    .container { max-width: 1560px; margin: 14px auto; padding: 0 16px 40px; }
+    .cat-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .cat-tab {
+      border: 1px solid var(--border); background: #fff; padding: 6px 13px; border-radius: 8px;
+      cursor: pointer; font-size: 13px; font-weight: 500; color: #374151;
+    }
+    .cat-tab.active { background: #111827; color: #fff; border-color: #111827; }
+
+    /* 卡片墙 */
+    .section-block { margin-bottom: 16px; }
+    .section-title { font-size: 13px; font-weight: 700; color: #374151; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+    .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(198px, 1fr)); gap: 10px; }
+    .g-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 11px 12px;
+      cursor: pointer; transition: transform .12s, box-shadow .12s, border-color .12s;
+    }
+    .g-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,.06); border-color: #93c5fd; }
+    .g-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; margin-bottom: 4px; }
+    .g-name { font-weight: 700; font-size: 14px; }
+    .g-idx-code { font-size: 11px; color: var(--sub); font-family: monospace; margin-top: 1px; }
+    .g-main { font-size: 18px; font-weight: 800; margin: 4px 0; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; justify-content: space-between; }
+    .g-meta { font-size: 11px; color: var(--sub); display: flex; justify-content: space-between; margin-top: 4px; }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+    .tag-up { background: var(--up-bg); color: var(--up); }
+    .tag-down { background: var(--down-bg); color: var(--down); }
+    .tag-nt-in { background: #dc2626; color: #fff; }
+    .tag-nt-out { background: #7e22ce; color: #fff; }
+    .tag-blue { background: #eff6ff; color: var(--blue); }
+    .tag-amber { background: var(--amber-bg); color: var(--amber); }
+
+    /* 5日热力矩阵 */
+    .hm-panel { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-top: 14px; }
+    .hm-grid { display: grid; grid-template-columns: 110px repeat(5, 1fr) 74px; gap: 4px; align-items: center; font-size: 12px; }
+    .hm-cell { text-align: center; padding: 5px 4px; border-radius: 5px; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+    /* 排行表 */
+    .panel { background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-top: 16px; }
+    .panel-head {
+      padding: 12px 14px; border-bottom: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .search-box { border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px; width: 230px; font-size: 12px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid #f3f4f6; text-align: right; white-space: nowrap; }
+    th { background: #f9fafb; color: #4b5563; font-size: 12px; font-weight: 600; cursor: pointer; user-select: none; }
+    th:hover { color: #111827; background: #f3f4f6; }
+    th:first-child, td:first-child, th:nth-child(2), td:nth-child(2), th:nth-child(3), td:nth-child(3) { text-align: left; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: #f8fafc; }
+    .up { color: var(--up); font-weight: 600; }
+    .down { color: var(--down); font-weight: 600; }
+    .flat { color: var(--sub); }
+    .ask-badge { background: #fef2f2; color: #b91c1c; padding: 2px 6px; border-radius: 5px; font-weight: 700; }
+    .prem-high { background: #fef2f2; color: #dc2626; padding: 2px 6px; border-radius: 5px; font-weight: 700; }
+    .prem-disc { background: #f0fdf4; color: #15803d; padding: 2px 6px; border-radius: 5px; font-weight: 700; }
+    .iopv-sub { font-size: 10px; color: #9ca3af; margin-left: 3px; }
+    .star { cursor: pointer; font-size: 15px; color: #d1d5db; margin-right: 4px; }
+    .star.on { color: #f59e0b; }
+
+    /* 下钻弹窗 */
+    .modal-mask {
+      position: fixed; inset: 0; background: rgba(15,23,42,.48); z-index: 100;
+      display: none; align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-mask.show { display: flex; }
+    .modal {
+      background: #fff; width: 100%; max-width: 1220px; max-height: 92vh; border-radius: 14px;
+      display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.22);
+    }
+    .modal-head {
+      padding: 13px 18px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .modal-body { padding: 14px 18px 20px; overflow-y: auto; }
+    .summary-strip {
+      display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px;
+      border-bottom: 1px solid #f1f5f9; margin-bottom: 12px; font-size: 13px; font-variant-numeric: tabular-nums;
+    }
+    .summary-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+    .summary-item span.k { color: var(--sub); margin-right: 4px; }
+    .summary-item b { font-size: 14px; }
+    .chart-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 8px;
+    }
+    .legend-hint { font-size: 12px; color: var(--sub); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .sw-red { display:inline-block; width:10px; height:10px; background:rgba(220,38,38,.25); border:1px solid #dc2626; border-radius:2px; vertical-align:-1px; margin-right:3px; }
+    .sw-purple { display:inline-block; width:10px; height:10px; background:rgba(126,34,206,.22); border:1px solid #7e22ce; border-radius:2px; vertical-align:-1px; margin-right:3px; }
+    .backfill-tip {
+      background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; border-radius: 8px;
+      padding: 7px 12px; margin-bottom: 10px; font-size: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    #detailChart { width: 100%; height: 490px; }
+    .sig-box { margin-top: 12px; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .sig-item { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px dashed #e5e7eb; font-size: 12px; }
+    .sig-item:last-child { border-bottom: none; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <h1>A股全维度 ETF 实时监测台</h1>
+      <span class="pill pill-closed" id="marketPill"><span class="dot"></span><span id="marketText">连接中...</span></span>
+    </div>
+    <div class="controls">
+      <div class="seg" id="modeSeg">
+        <button class="active" data-mode="intraday">盘中实时监控</button>
+        <button data-mode="post">盘后资金复盘</button>
+      </div>
+      <div class="seg-wrap" id="periodWrap">
+        <div class="seg" id="periodSeg">
+          <button class="active" data-period="1d">今日</button>
+          <button data-period="3d">3日</button>
+          <button data-period="5d">5日</button>
+          <button data-period="wtd">本周</button>
+          <button data-period="mtd">本月</button>
+          <button data-period="single" id="singleDateBtn">指定单日 ▾</button>
+          <button data-period="custom" id="customMultiBtn">自定义多日 ▾</button>
+        </div>
+
+        <!-- 指定单日悬浮面板 -->
+        <div class="popover" id="singleDatePop">
+          <div class="pop-title">
+            <span>指定单日复盘（10年任意交易日）</span>
+            <span style="cursor:pointer;color:var(--sub);" onclick="closePopovers()">✕</span>
+          </div>
+          <div class="pop-sec">
+            <div class="pop-label">快捷选日</div>
+            <div class="pop-chips">
+              <button class="pop-chip" onclick="pickQuickSingleOffset(1)">昨日/上交易日</button>
+              <button class="pop-chip" onclick="pickQuickSingleOffset(2)">2天前</button>
+              <button class="pop-chip" onclick="pickQuickSingleOffset(3)">3天前</button>
+              <button class="pop-chip" onclick="pickQuickSingleOffset(7)">1周前</button>
+              <button class="pop-chip" onclick="pickLatestShareDate()">最新官方份额日</button>
+            </div>
+            <div class="pop-label">或选择任意日历日期（休市日自动回溯至上一交易日）</div>
+            <div class="pop-row">
+              <input type="date" class="pop-input" id="singleDateInput" />
+              <button class="btn btn-primary" onclick="applySingleDate()">确定</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 自定义多日悬浮面板（支持 近N个交易日 + 起止日期区间） -->
+        <div class="popover" id="customMultiPop" style="width:356px;">
+          <div class="pop-title">
+            <span>自定义多日统计</span>
+            <span style="cursor:pointer;color:var(--sub);" onclick="closePopovers()">✕</span>
+          </div>
+          <div class="pop-sec">
+            <div class="pop-label">方式一：按近 N 个交易日（支持 1 ~ 2500 日）</div>
+            <div class="pop-chips">
+              <button class="pop-chip" onclick="applyCustomNDays(2)">近2日</button>
+              <button class="pop-chip" onclick="applyCustomNDays(3)">近3日</button>
+              <button class="pop-chip" onclick="applyCustomNDays(7)">近7日</button>
+              <button class="pop-chip" onclick="applyCustomNDays(10)">近10日</button>
+              <button class="pop-chip" onclick="applyCustomNDays(15)">近15日</button>
+              <button class="pop-chip" onclick="applyCustomNDays(20)">近20日</button>
+              <button class="pop-chip" onclick="applyCustomNDays(30)">近30日</button>
+              <button class="pop-chip" onclick="applyCustomNDays(60)">近60日</button>
+              <button class="pop-chip" onclick="applyCustomNDays(120)">近120日</button>
+              <button class="pop-chip" onclick="applyCustomNDays(250)">近1年</button>
+            </div>
+            <div class="pop-row">
+              <span style="font-size:12px;color:var(--sub);">近</span>
+              <input type="number" class="pop-input" id="customNDaysInput" value="10" min="1" max="2500" />
+              <span style="font-size:12px;color:var(--sub);">个交易日</span>
+              <button class="btn btn-primary" onclick="applyCustomNDays()">确定</button>
+            </div>
+          </div>
+          <div class="pop-sec">
+            <div class="pop-label">方式二：自定义起止日期区间</div>
+            <div class="pop-chips">
+              <button class="pop-chip" onclick="pickQuickRange('1m')">近1个月</button>
+              <button class="pop-chip" onclick="pickQuickRange('3m')">近3个月</button>
+              <button class="pop-chip" onclick="pickQuickRange('6m')">近半年</button>
+              <button class="pop-chip" onclick="pickQuickRange('ytd')">今年以来(YTD)</button>
+            </div>
+            <div class="pop-row" style="margin-bottom:8px;">
+              <input type="date" class="pop-input" id="rangeStartInput" />
+              <span style="color:var(--sub);">至</span>
+              <input type="date" class="pop-input" id="rangeEndInput" />
+            </div>
+            <div style="text-align:right;">
+              <button class="btn btn-primary" onclick="applyDateRange()">应用日期区间</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <button class="btn" id="autoBtn">自动刷新: 开(10s)</button>
+      <button class="btn btn-primary" onclick="loadSnapshot(true)">立即刷新</button>
+      <button class="btn" onclick="triggerSync('klines', 2500)">回补10年K线</button>
+      <button class="btn" onclick="triggerSync('shares', 250)">回补1年份额</button>
+      <button class="btn" onclick="triggerSync('shares', 750)">回补3年份额</button>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <div id="syncMsg">正在加载真实行情数据...</div>
+    <div id="scheduleInfo">行情更新: <b id="serverTime">--</b> &nbsp;|&nbsp; 官方份额截止: <b id="shareDate">--</b></div>
+  </div>
+
+  <div class="container">
+    <div id="customBannerContainer"></div>
+
+    <div class="cat-tabs" id="catTabs"></div>
+    <div id="cardWall"></div>
+    <div id="heatmapContainer"></div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <b style="font-size:14px;">全市场 ETF 实时交易与多周期资金排行</b>
+          <span style="color:var(--sub);font-size:12px;">（折溢价口径：正=溢价 / 负=折价；点击列头排序，点击基金看10年双轴详情）</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button class="btn" onclick="SORT_KEY='premium_pct';SORT_DESC=true;renderTable();">按溢价率排序</button>
+          <input class="search-box" id="searchInput" placeholder="搜索代码 / 简称 / 板块..." oninput="renderTable()" />
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-sort="code">代码 / 自选</th>
+              <th data-sort="name">基金名称</th>
+              <th data-sort="group_name">所属板块</th>
+              <th data-sort="price">最新价</th>
+              <th data-sort="ask1">实时买入价(卖一)</th>
+              <th data-sort="iopv">实时IOPV/净值</th>
+              <th data-sort="premium_pct">实时折溢价%</th>
+              <th data-sort="pct_custom" class="col-custom col-custom-hidden" id="thCustomPct">所选涨跌%</th>
+              <th data-sort="amt_custom" class="col-custom col-custom-hidden" id="thCustomAmt">所选成交(亿)</th>
+              <th data-sort="flow_custom" class="col-custom col-custom-hidden" id="thCustomFlow">所选净申购(亿)</th>
+              <th data-sort="pct_1d">今日%</th>
+              <th data-sort="pct_3d">3日%</th>
+              <th data-sort="pct_5d">5日%</th>
+              <th data-sort="pct_wtd">本周%</th>
+              <th data-sort="pct_mtd">本月%</th>
+              <th data-sort="amt_1d">今日成交(亿)</th>
+              <th data-sort="amt_5d">5日成交(亿)</th>
+              <th data-sort="vol_ratio">放量</th>
+              <th data-sort="flow_1d">今日净申购(亿)</th>
+              <th data-sort="flow_5d">5日净申购(亿)</th>
+              <th data-sort="flow_mtd">本月净申购(亿)</th>
+              <th data-sort="streak">连增</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody id="etfTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 深度下钻弹窗（支持10年历史+缩放滑块+国家队标注） -->
+  <div class="modal-mask" id="detailModal" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <div style="display:flex;align-items:baseline;gap:10px;">
+            <span id="mTitle" style="font-size:17px;font-weight:800;"></span>
+            <span id="mCat" style="font-size:12px;color:var(--sub);"></span>
+          </div>
+          <div id="mSub" style="font-size:12px;color:var(--sub);margin-top:2px;"></div>
+        </div>
+        <button class="btn" onclick="closeModal()">关闭 ✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="summary-strip" id="detailSummary"></div>
+
+        <div class="chart-toolbar">
+          <div class="seg" id="detailDaysSeg">
+            <button data-days="30">近30日</button>
+            <button data-days="60">近60日</button>
+            <button data-days="120">近120日</button>
+            <button class="active" data-days="250">近1年</button>
+            <button data-days="750">近3年</button>
+            <button data-days="1250">近5年</button>
+            <button data-days="0">近10年/全部</button>
+          </div>
+          <div class="legend-hint">
+            <span><b style="color:#dc2626;">—</b> 红实线=合计份额</span>
+            <span><b style="color:#2563eb;">- -</b> 蓝虚线=指数点位</span>
+
+            <span style="color:#2563eb;">(支持鼠标滚轮与底部滑块自由缩放)</span>
+          </div>
+        </div>
+
+        <div id="backfillTipBox"></div>
+        <div id="detailChart"></div>
+        <div id="constituentsBox" style="margin-top:14px;"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+let DATA = null;
+let MODE = 'intraday';
+let PERIOD = '1d'; // 1d | 3d | 5d | wtd | mtd | custom
+let CUSTOM_QUERY = { mode: 'preset', n_days: 10, start_date: '', end_date: '' };
+let DATE_INPUTS_INIT = false;
+let ACTIVE_CAT = 'all';
+let SORT_KEY = 'amt_1d';
+let SORT_DESC = true;
+let AUTO_ON = true;
+let DETAIL_CTX = { kind: null, key: null, days: 250 };
+let CHART = null;
+let FAVS = new Set(JSON.parse(localStorage.getItem('etf_favs') || '[]'));
+
+const fmtNum = (v, d=2) => (v === null || v === undefined || Number.isNaN(v)) ? '--' : Number(v).toFixed(d);
+const fmtPct = (v) => (v === null || v === undefined) ? '--' : (v > 0 ? `+${v.toFixed(2)}%` : `${v.toFixed(2)}%`);
+const fmtFlow = (v) => (v === null || v === undefined) ? '--' : (v > 0 ? `+${v.toFixed(2)}` : v.toFixed(2));
+const clsVal = (v) => (v > 0 ? 'up' : (v < 0 ? 'down' : 'flat'));
+
+function toggleFav(e, code) {
+  e.stopPropagation();
+  if (FAVS.has(code)) FAVS.delete(code); else FAVS.add(code);
+  localStorage.setItem('etf_favs', JSON.stringify([...FAVS]));
+  renderCatTabs();
+  renderTable();
+}
+
+function buildSnapshotUrl(force = false) {
+  const q = new URLSearchParams({ force: force ? '1' : '0', range_mode: CUSTOM_QUERY.mode });
+  if (CUSTOM_QUERY.mode === 'ndays') q.set('n_days', String(CUSTOM_QUERY.n_days));
+  if (CUSTOM_QUERY.mode === 'date' || CUSTOM_QUERY.mode === 'range') {
+    if (CUSTOM_QUERY.start_date) q.set('start_date', CUSTOM_QUERY.start_date);
+    if (CUSTOM_QUERY.end_date) q.set('end_date', CUSTOM_QUERY.end_date);
+  }
+  return `/api/snapshot?${q.toString()}`;
+}
+
+function initDateBounds(bounds) {
+  if (!bounds || DATE_INPUTS_INIT) return;
+  const maxD = bounds.kline_max || new Date().toISOString().slice(0, 10);
+  const minD = bounds.kline_min || '2016-01-01';
+  const sIn = document.getElementById('singleDateInput');
+  const rsIn = document.getElementById('rangeStartInput');
+  const reIn = document.getElementById('rangeEndInput');
+  [sIn, rsIn, reIn].forEach(el => { if (el) { el.min = minD; el.max = maxD; } });
+  if (sIn && !sIn.value) sIn.value = bounds.share_max || maxD;
+  if (reIn && !reIn.value) reIn.value = maxD;
+  if (rsIn && !rsIn.value) {
+    const dt = new Date(maxD + 'T00:00:00');
+    dt.setDate(dt.getDate() - 14);
+    rsIn.value = dt.toISOString().slice(0, 10);
+  }
+  DATE_INPUTS_INIT = true;
+}
+
+function renderCustomBanner() {
+  const box = document.getElementById('customBannerContainer');
+  const cp = DATA && DATA.custom_period;
+  const thPct = document.getElementById('thCustomPct');
+  const thAmt = document.getElementById('thCustomAmt');
+  const thFlow = document.getElementById('thCustomFlow');
+  const sBtn = document.getElementById('singleDateBtn');
+  const cBtn = document.getElementById('customMultiBtn');
+
+  if (!cp || !cp.active) {
+    box.innerHTML = '';
+    [thPct, thAmt, thFlow].forEach(el => el && el.classList.add('col-custom-hidden'));
+    if (sBtn) sBtn.textContent = '指定单日 ▾';
+    if (cBtn) cBtn.textContent = '自定义多日 ▾';
+    return;
+  }
+
+  [thPct, thAmt, thFlow].forEach(el => el && el.classList.remove('col-custom-hidden'));
+  if (thPct) thPct.textContent = `${cp.label}涨跌%`;
+  if (thAmt) thAmt.textContent = `${cp.label}成交(亿)`;
+  if (thFlow) thFlow.textContent = `${cp.label}净申购(亿)`;
+
+  if (cp.mode === 'date') {
+    if (sBtn) sBtn.textContent = `${cp.label} ▾`;
+    if (cBtn) cBtn.textContent = '自定义多日 ▾';
+  } else {
+    if (sBtn) sBtn.textContent = '指定单日 ▾';
+    if (cBtn) cBtn.textContent = `${cp.label} ▾`;
+  }
+
+  const snapNote = (cp.mode === 'date' && cp.start_date && cp.actual_start && cp.start_date !== cp.actual_start)
+    ? `（所选 ${cp.start_date} 为休市日，已自动回溯至上一交易日 ${cp.actual_start}）`
+    : '';
+  const detailTxt = cp.mode === 'date'
+    ? `指定单日 <b>${cp.actual_start || cp.start_date}</b>${snapNote}`
+    : `自定义多日 <b>${cp.actual_start || cp.start_date} ~ ${cp.actual_end || cp.end_date}</b>（共 <b>${cp.trading_days || 0}</b> 个交易日）`;
+
+  box.innerHTML = `
+    <div class="custom-banner">
+      <div>📅 当前统计口径：${detailTxt} · 卡片墙与排行榜蓝底列均已同步切换为该周期真实数据</div>
+      <div style="display:flex;gap:6px;">
+        <button class="btn" onclick="SORT_KEY='pct_custom';SORT_DESC=true;renderTable();">按所选涨跌排序</button>
+        <button class="btn" onclick="SORT_KEY='flow_custom';SORT_DESC=true;renderTable();">按所选净申购排序</button>
+        <button class="btn btn-primary" onclick="resetToPresetPeriod('1d')">恢复默认今日</button>
+      </div>
+    </div>`;
+}
+
+async function loadSnapshot(force = false) {
+  try {
+    const res = await fetch(buildSnapshotUrl(force));
+    DATA = await res.json();
+
+    initDateBounds(DATA.date_bounds);
+
+    const pill = document.getElementById('marketPill');
+    const ms = DATA.market_status || { label: '已连接', is_trading: false };
+    pill.className = `pill ${ms.is_trading ? 'pill-live' : 'pill-closed'}`;
+    document.getElementById('marketText').textContent = ms.label;
+
+    document.getElementById('syncMsg').textContent = DATA.sync_status.last_message || '实时行情正常';
+    const nextJobText = (DATA.next_jobs && DATA.next_jobs.length)
+      ? ` &nbsp;|&nbsp; 下次定时: ${DATA.next_jobs[0].name} (${DATA.next_jobs[0].next_run})`
+      : '';
+    document.getElementById('scheduleInfo').innerHTML =
+      `行情: <b>${DATA.server_time}</b> &nbsp;|&nbsp; 日K已存: <b>${DATA.kline_days_count || 0}日</b> &nbsp;|&nbsp; 份额截止: <b>${DATA.share_date}</b> (<b>${DATA.share_days_count || 0}日</b>) &nbsp;|&nbsp; 覆盖ETF: <b>${DATA.universe_count || 0}只</b> &nbsp;|&nbsp; 实时IOPV: <b>${DATA.rt_iopv_count || 0}只</b>${nextJobText}`;
+
+    renderCustomBanner();
+    renderCatTabs();
+    renderCardWall();
+    renderHeatmap();
+    renderTable();
+  } catch (e) {
+    document.getElementById('syncMsg').textContent = '连接本地服务失败，请确认命令行窗口未关闭';
+  }
+}
+
+async function instantSyncCurrentKline() {
+  if (!DETAIL_CTX.key) return;
+  const btn = document.getElementById('instantKBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '正在双源拉取日K...'; }
+  try {
+    const res = await fetch(`/api/sync/kline_one?kind=${DETAIL_CTX.kind}&key=${DETAIL_CTX.key}&days=2500`, { method: 'POST' });
+    const r = await res.json();
+    document.getElementById('syncMsg').textContent = r.message || '回补完成';
+    await loadSnapshot(false);
+    await openDetail(DETAIL_CTX.kind, DETAIL_CTX.key, DETAIL_CTX.days);
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = '重试补齐本标的日K'; }
+  }
+}
+
+async function triggerSync(type, days) {
+  await fetch(`/api/sync/${type}?days=${days}`, { method: 'POST' });
+  document.getElementById('syncMsg').textContent = `已触发后台回补 (${type}, ${days}日)，完成后自动刷新...`;
+  setTimeout(() => {
+    loadSnapshot(true);
+    if (document.getElementById('detailModal').classList.contains('show') && DETAIL_CTX.key) {
+      openDetail(DETAIL_CTX.kind, DETAIL_CTX.key, DETAIL_CTX.days);
+    }
+  }, 5000);
+}
+
+function renderNtRadar() {
+  const box = document.getElementById('ntRadarContainer');
+  const alerts = (DATA && DATA.national_team_alerts) ? DATA.national_team_alerts : [];
+  if (!alerts.length) {
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = `
+    <div class="nt-radar">
+      <div class="nt-title">🚨 国家队动向提醒</div>
+      <div class="nt-list">
+        ${alerts.map(a => {
+          const icon = a.type === 'exit' ? '▼' : (a.type === 'entry' ? '▲' : '⚡');
+          return `
+            <div class="nt-chip ${a.type}" title="${a.reason}" onclick="openDetail('group','${a.group_id}', 250)">
+              <span class="nt-badge">${icon} ${a.tag}</span>
+              <b>${a.group_name}</b>
+              <span>${a.summary}</span>
+              <span style="color:var(--sub);font-size:11px;">(${a.date_range})</span>
+            </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+}
+
+function renderCatTabs() {
+  const tabs = [{ id: 'all', name: '全部 7 大类' }, ...DATA.categories, { id: 'fav', name: `★ 自选池 (${FAVS.size})` }];
+  document.getElementById('catTabs').innerHTML = tabs.map(t =>
+    `<button class="cat-tab ${ACTIVE_CAT===t.id?'active':''}" onclick="ACTIVE_CAT='${t.id}';renderCatTabs();renderCardWall();renderHeatmap();renderTable();">${t.name}</button>`
+  ).join('');
+}
+
+function renderCardWall() {
+  const wall = document.getElementById('cardWall');
+  if (ACTIVE_CAT === 'fav') { wall.innerHTML = ''; return; }
+  const catsToShow = ACTIVE_CAT === 'all' ? DATA.categories : DATA.categories.filter(c => c.id === ACTIVE_CAT);
+  const isCustom = Boolean(DATA.custom_period && DATA.custom_period.active);
+  const pKey = isCustom ? 'pct_custom' : `pct_${PERIOD}`;
+  const aKey = isCustom ? 'amt_custom' : `amt_${PERIOD}`;
+  const fKey = isCustom ? 'flow_custom' : `flow_${PERIOD}`;
+  const cLabel = isCustom ? DATA.custom_period.label : '';
+
+  wall.innerHTML = catsToShow.map(cat => {
+    const cards = DATA.groups.filter(g => g.category === cat.id);
+    if (!cards.length) return '';
+    return `
+      <div class="section-block">
+        <div class="section-title">${cat.name} <span style="font-weight:400;color:var(--sub);">(${cards.length}个方向${isCustom ? ' · 当前显示 ' + cLabel : ''} · 点击卡片看10年双轴趋势)</span></div>
+        <div class="card-grid">
+          ${cards.map(g => {
+            const pct = g[pKey];
+            const amt = g[aKey];
+            const flw = g[fKey];
+            const hasFlow = isCustom ? g.has_share_custom : g.has_share;
+            const mainVal = MODE === 'intraday'
+              ? `<span class="${clsVal(pct)}">${fmtPct(pct)}</span>`
+              : (hasFlow ? `<span class="${clsVal(flw)}">${fmtFlow(flw)}亿</span>` : `<span class="flat" style="font-size:13px;">${isCustom ? '无该期份额' : '份额同步中'}</span>`);
+            const idxLine = g.index
+              ? `<div class="g-idx-code">${g.index.code} · <b>${fmtNum(g.index.point, 2)}</b></div>`
+              : `<div class="g-idx-code">${g.count}只ETF${g.avg_premium_pct !== null ? ' · 折溢 ' + fmtPct(g.avg_premium_pct) : ''}</div>`;
+            const subRight = MODE === 'intraday'
+              ? `成交 <b>${fmtNum(amt, 1)}亿</b>`
+              : `涨跌 <b class="${clsVal(pct)}">${fmtPct(pct)}</b>`;
+            const subLeft = isCustom
+              ? (hasFlow ? `净流 <b class="${clsVal(flw)}">${fmtFlow(flw)}亿</b>` : `份额无记录`)
+              : (g.has_share ? `5日流 <b class="${clsVal(g.flow_5d)}">${fmtFlow(g.flow_5d)}亿</b>` : `待同步份额`);
+            const tagsHtml = g.tags.map(t => {
+              let tc = 'tag-up';
+              if (t === '国家队入场') tc = 'tag-nt-in';
+              else if (t === '国家队退场') tc = 'tag-nt-out';
+              else if (t.includes('护盘') || t.includes('溢价')) tc = 'tag-amber';
+              else if (t.includes('放量')) tc = 'tag-blue';
+              else if (t.includes('流出')) tc = 'tag-down';
+              return `<span class="tag ${tc}">${t}</span>`;
+            }).join('');
+            return `
+              <div class="g-card" onclick="openDetail('group', '${g.id}')">
+                <div class="g-head">
+                  <div>
+                    <div class="g-name">${g.name}</div>
+                    ${idxLine}
+                  </div>
+                </div>
+                <div class="g-main">${mainVal}</div>
+                <div class="g-meta"><span>${subLeft}</span><span>${subRight}</span></div>
+                ${tagsHtml ? `<div class="tag-row">${tagsHtml}</div>` : ''}
+              </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function heatBg(v) {
+  if (v === 0) return 'background:#f3f4f6;color:#6b7280;';
+  const abs = Math.min(Math.abs(v), 15) / 15;
+  const alpha = (0.14 + abs * 0.55).toFixed(2);
+  return v > 0
+    ? `background:rgba(220,38,38,${alpha});color:${abs>0.45?'#fff':'#991b1b'};`
+    : `background:rgba(22,163,74,${alpha});color:${abs>0.45?'#fff':'#166534'};`;
+}
+
+function renderHeatmap() {
+  const box = document.getElementById('heatmapContainer');
+  if (!DATA || !DATA.heatmap || !DATA.heatmap.rows.length || !['all', 'industry', 'theme'].includes(ACTIVE_CAT)) {
+    box.innerHTML = '';
+    return;
+  }
+  const { dates, rows } = DATA.heatmap;
+  box.innerHTML = `
+    <div class="hm-panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <b style="font-size:13px;">行业 & 主题近 5 日真实资金流向热力矩阵（单位：亿元）</b>
+        <span style="font-size:11px;color:var(--sub);">点击板块名直接下钻查看趋势</span>
+      </div>
+      <div class="hm-grid">
+        <div style="color:var(--sub);font-weight:600;">板块</div>
+        ${dates.map(d => `<div style="text-align:center;color:var(--sub);font-weight:600;">${d}</div>`).join('')}
+        <div style="text-align:center;color:var(--sub);font-weight:600;">5日合计</div>
+        ${rows.map(r => `
+          <div style="font-weight:700;cursor:pointer;" onclick="openDetail('group','${r.id}')">${r.name}</div>
+          ${r.values.map(v => `<div class="hm-cell" style="${heatBg(v)}">${fmtFlow(v)}</div>`).join('')}
+          <div class="hm-cell ${clsVal(r.sum5)}" style="background:#f9fafb;">${fmtFlow(r.sum5)}</div>
+        `).join('')}
+      </div>
+    </div>`;
+}
+
+function renderPremCell(v) {
+  if (v === null || v === undefined) return '<span class="flat">--</span>';
+  if (v >= 1.0) return `<span class="prem-high">${fmtPct(v)}</span>`;
+  if (v <= -0.5) return `<span class="prem-disc">${fmtPct(v)}</span>`;
+  return `<span class="${clsVal(v)}">${fmtPct(v)}</span>`;
+}
+
+function renderTable() {
+  if (!DATA) return;
+  const kw = document.getElementById('searchInput').value.trim().toLowerCase();
+  let rows = DATA.etfs.filter(x => {
+    if (ACTIVE_CAT === 'fav' && !FAVS.has(x.code)) return false;
+    if (ACTIVE_CAT !== 'all' && ACTIVE_CAT !== 'fav' && x.category !== ACTIVE_CAT) return false;
+    if (kw && !(`${x.code} ${x.name} ${x.group_name}`).toLowerCase().includes(kw)) return false;
+    return true;
+  });
+
+  rows.sort((a, b) => {
+    const va = a[SORT_KEY], vb = b[SORT_KEY];
+    if (typeof va === 'string') return SORT_DESC ? vb.localeCompare(va) : va.localeCompare(vb);
+    const na = (va === null || va === undefined) ? -1e9 : va;
+    const nb = (vb === null || vb === undefined) ? -1e9 : vb;
+    return SORT_DESC ? nb - na : na - nb;
+  });
+
+  const customCls = (DATA.custom_period && DATA.custom_period.active) ? '' : 'col-custom-hidden';
+  document.getElementById('etfTbody').innerHTML = rows.map(r => {
+    const iopvHtml = r.iopv !== null && r.iopv !== undefined
+      ? `<span title="来源: ${r.iopv_source || '估值'}">${fmtNum(r.iopv, 3)}<span class="iopv-sub">${r.iopv_source==='实时IOPV'?'实':'净'}</span></span>`
+      : '<span class="flat">--</span>';
+    const tagsHtml = r.tags.map(t => {
+      const tc = t.includes('放量') ? 'tag-blue' : (t.includes('溢价') ? 'tag-amber' : (t.includes('折价') ? 'tag-down' : 'tag-up'));
+      return `<span class="tag ${tc}">${t}</span>`;
+    }).join(' ');
+    return `
+      <tr onclick="openDetail('etf', '${r.code}')">
+        <td><span class="star ${FAVS.has(r.code)?'on':''}" onclick="toggleFav(event,'${r.code}')">★</span><b>${r.code}</b></td>
+        <td style="font-weight:600;">${r.name}</td>
+        <td style="color:var(--sub);">${r.group_name}</td>
+        <td>${fmtNum(r.price, 3)}</td>
+        <td><span class="ask-badge">${fmtNum(r.ask1, 3)}</span></td>
+        <td>${iopvHtml}</td>
+        <td>${renderPremCell(r.premium_pct)}</td>
+        <td class="col-custom ${customCls} ${clsVal(r.pct_custom)}">${fmtPct(r.pct_custom)}</td>
+        <td class="col-custom ${customCls}"><b>${fmtNum(r.amt_custom, 2)}</b></td>
+        <td class="col-custom ${customCls} ${r.has_share_custom?clsVal(r.flow_custom):'flat'}">${r.has_share_custom?fmtFlow(r.flow_custom):'--'}</td>
+        <td class="${clsVal(r.pct_1d)}">${fmtPct(r.pct_1d)}</td>
+        <td class="${clsVal(r.pct_3d)}">${fmtPct(r.pct_3d)}</td>
+        <td class="${clsVal(r.pct_5d)}">${fmtPct(r.pct_5d)}</td>
+        <td class="${clsVal(r.pct_wtd)}">${fmtPct(r.pct_wtd)}</td>
+        <td class="${clsVal(r.pct_mtd)}">${fmtPct(r.pct_mtd)}</td>
+        <td><b>${fmtNum(r.amt_1d, 2)}</b></td>
+        <td>${fmtNum(r.amt_5d, 1)}</td>
+        <td class="${r.vol_ratio>=1.5?'up':'flat'}">${fmtNum(r.vol_ratio, 2)}x</td>
+        <td class="${r.has_share?clsVal(r.flow_1d):'flat'}">${r.has_share?fmtFlow(r.flow_1d):'--'}</td>
+        <td class="${r.has_share?clsVal(r.flow_5d):'flat'}">${r.has_share?fmtFlow(r.flow_5d):'--'}</td>
+        <td class="${r.has_share?clsVal(r.flow_mtd):'flat'}">${r.has_share?fmtFlow(r.flow_mtd):'--'}</td>
+        <td>${r.streak > 0 ? r.streak + '天' : '-'}</td>
+        <td>${tagsHtml || '-'}</td>
+      </tr>`;
+  }).join('');
+}
+
+function syncDetailDayButtons(days) {
+  document.querySelectorAll('#detailDaysSeg button').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.days) === Number(days));
+  });
+}
+
+function renderDetailSummary(s) {
+  const el = document.getElementById('detailSummary');
+  if (!s) { el.innerHTML = ''; return; }
+
+  const pctCell = (label, val) => val === null || val === undefined
+    ? `<div class="summary-item"><span class="k">${label}</span><b class="flat">--</b></div>`
+    : `<div class="summary-item"><span class="k">${label}</span><b class="${clsVal(val)}">${fmtPct(val)}</b></div>`;
+
+  const flowCell = (label, val) => val === null || val === undefined
+    ? `<div class="summary-item"><span class="k">${label}</span><b class="flat">待回补</b></div>`
+    : `<div class="summary-item"><span class="k">${label}</span><b class="${clsVal(val)}">${fmtFlow(val)} 亿</b></div>`;
+
+  const streakTxt = s.streak_days > 0
+    ? (s.streak_type === 'up' ? `<b class="up">连增 ${s.streak_days} 天</b>` : `<b class="down">连减 ${s.streak_days} 天</b>`)
+    : `<b>--</b>`;
+
+  const row1 = s.has_share ? `
+    <div class="summary-row">
+      ${flowCell('今日净流入', s.flow_1d)}
+      ${flowCell('近5日', s.flow_5d)}
+      <div class="summary-item"><span class="k">5日分位</span><b>${s.rank_5d !== null ? s.rank_5d + '%' : '--'}</b></div>
+      <div class="summary-item"><span class="k">占规模</span><b>${fmtPct(s.pct_scale)}</b></div>
+      <div class="summary-item"><span class="k">总规模</span><b>${fmtNum(s.scale_yi, 0)} 亿</b></div>
+      <div class="summary-item">${streakTxt}</div>
+    </div>` : `<div class="summary-row" style="color:var(--sub);">官方份额同步中（日K线走势已就绪）...</div>`;
+
+  const row2 = `
+    <div class="summary-row">
+      ${flowCell('近30日流', s.flow_30d)}
+      ${flowCell('近60日流', s.flow_60d)}
+      ${flowCell('近120日流', s.flow_120d)}
+      ${flowCell('近250日流', s.flow_250d)}
+      <span style="color:#d1d5db;">|</span>
+      ${pctCell('近1年涨跌', s.ret_1y)}
+      ${pctCell('近3年涨跌', s.ret_3y)}
+      ${pctCell('近5年涨跌', s.ret_5y)}
+      ${pctCell('近10年涨跌', s.ret_10y)}
+    </div>`;
+
+  el.innerHTML = row1 + row2;
+}
+
+async function openDetail(kind, key, days = DETAIL_CTX.days) {
+  DETAIL_CTX = { kind, key, days };
+  syncDetailDayButtons(days);
+  document.getElementById('detailModal').classList.add('show');
+  const res = await fetch(`/api/detail?kind=${kind}&key=${key}&days=${days}`);
+  const d = await res.json();
+  if (d.error) return;
+
+  document.getElementById('mTitle').textContent = d.title;
+  document.getElementById('mCat').textContent = d.category_label || '';
+  document.getElementById('mSub').textContent = d.subtitle || '';
+  renderDetailSummary(d.summary);
+
+  // 智能提示：区分日K线缺失/不足与份额不足（支持单只秒补）
+  const tipBox = document.getElementById('backfillTipBox');
+  const tips = [];
+  const kRunning = DATA && DATA.sync_status && DATA.sync_status.klines_running;
+  const sRunning = DATA && DATA.sync_status && DATA.sync_status.shares_running;
+  const needK = (d.summary && d.summary.history_days === 0) ||
+    ((days === 0 || days >= 250) && d.summary && d.summary.history_days < Math.min(days === 0 ? 1200 : days, 1200));
+  if (needK) {
+    const kp = (DATA && DATA.sync_status && DATA.sync_status.kline_progress) ? `（全市场进度 ${DATA.sync_status.kline_progress}）` : '';
+    tips.push(`
+      <div class="backfill-tip">
+        <span>当前标的日K已存 <b>${d.summary.history_days}</b> 个交易日${kp}。点右侧按钮可 <b>1-2 秒即时补齐本标的 10 年日K</b>（腾讯+新浪双源自动兜底）。</span>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          <button class="btn btn-primary" id="instantKBtn" onclick="instantSyncCurrentKline()">立即补齐本标的10年日K</button>
+          <button class="btn" onclick="triggerSync('klines', 2500)">${kRunning ? '全市场回补中...' : '回补全市场10年日K'}</button>
+        </div>
+      </div>`);
+  }
+  const shareTarget = days === 0 ? 750 : Math.min(days, 750);
+  if (d.summary && d.summary.share_days < Math.min(shareTarget, 250) - 5) {
+    const sp = (DATA && DATA.sync_status && DATA.sync_status.share_progress) ? `（进度 ${DATA.sync_status.share_progress}）` : '';
+    tips.push(`
+      <div class="backfill-tip">
+        <span>本地已存 <b>${d.summary.share_days}</b> 日官方份额${sp}；拉长周期时，红实线仅覆盖已落库的份额日期，蓝虚线与成交额覆盖完整 10 年日K。</span>
+        <button class="btn" onclick="triggerSync('shares', ${Math.max(Math.min(shareTarget, 750), 250)})">${sRunning ? '后台正在回补份额...' : '继续回补历史份额'}</button>
+      </div>`);
+  }
+  tipBox.innerHTML = tips.join('');
+
+  // 国家队入场/退场区间标注
+  const signals = [];
+  const topAreas = [];
+  const bottomAreas = [];
+  const topPoints = [];
+
+  signals.forEach(s => {
+    const isEntry = s.type === 'entry';
+    const areaColor = isEntry ? 'rgba(220, 38, 38, 0.12)' : 'rgba(126, 34, 206, 0.14)';
+    const borderColor = isEntry ? 'rgba(220, 38, 38, 0.35)' : 'rgba(126, 34, 206, 0.35)';
+    const textColor = isEntry ? '#b91c1c' : '#6b21a8';
+
+    topAreas.push([
+      { xAxis: s.start_date, itemStyle: { color: areaColor, borderColor: borderColor, borderWidth: 1 } },
+      { xAxis: s.end_date }
+    ]);
+    bottomAreas.push([
+      {
+        xAxis: s.start_date,
+        name: s.bottom_label,
+        itemStyle: { color: areaColor },
+        label: { show: true, position: 'insideTop', color: textColor, fontWeight: 700, fontSize: 11, distance: 4 }
+      },
+      { xAxis: s.end_date }
+    ]);
+
+    const yVal = d.shares[s.start_idx];
+    if (yVal !== null && yVal !== undefined) {
+      topPoints.push({
+        name: s.tag,
+        coord: [s.start_date, yVal],
+        symbol: 'triangle',
+        symbolSize: 13,
+        symbolRotate: isEntry ? 0 : 180,
+        symbolOffset: isEntry ? [0, 8] : [0, -8],
+        itemStyle: { color: isEntry ? '#dc2626' : '#7e22ce' },
+        label: {
+          show: true,
+          position: isEntry ? 'bottom' : 'top',
+          formatter: s.tag,
+          color: textColor,
+          fontWeight: 800,
+          fontSize: 11,
+          backgroundColor: 'rgba(255,255,255,0.88)',
+          padding: [2, 5],
+          borderRadius: 4,
+          borderColor: borderColor,
+          borderWidth: 1
+        }
+      });
+    }
+  });
+
+  if (!CHART) CHART = echarts.init(document.getElementById('detailChart'));
+  CHART.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
+    legend: { top: 0, data: ['合计份额(亿份)', d.price_label, '成交额(亿)', '每日净流入(亿)'] },
+    axisPointer: { link: [{ xAxisIndex: 'all' }] },
+    dataZoom: [
+      { type: 'inside', xAxisIndex: [0, 1], start: 0, end: 100 },
+      { type: 'slider', xAxisIndex: [0, 1], start: 0, end: 100, bottom: 4, height: 22 }
+    ],
+    grid: [
+      { left: 62, right: 68, top: 40, height: '49%' },
+      { left: 62, right: 68, top: '65%', height: '21%' }
+    ],
+    xAxis: [
+      { type: 'category', data: d.dates, gridIndex: 0, axisLabel: { show: false }, boundaryGap: true },
+      { type: 'category', data: d.dates, gridIndex: 1, boundaryGap: true }
+    ],
+    yAxis: [
+      { type: 'value', name: '份额(亿份)', gridIndex: 0, scale: true },
+      { type: 'value', name: d.price_label, gridIndex: 0, scale: true, splitLine: { show: false } },
+      { type: 'value', name: '净流入(亿)', gridIndex: 1 }
+    ],
+    series: [
+      {
+        name: '合计份额(亿份)', type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: d.shares,
+        smooth: false, showSymbol: false, connectNulls: false,
+        lineStyle: { color: '#dc2626', width: 2.2 },
+        markArea: { silent: true, data: topAreas },
+        markPoint: { data: topPoints }
+      },
+      {
+        name: d.price_label, type: 'line', xAxisIndex: 0, yAxisIndex: 1, data: d.prices,
+        showSymbol: false, lineStyle: { color: '#2563eb', width: 1.6, type: 'dashed' }
+      },
+      {
+        name: '成交额(亿)', type: 'bar', xAxisIndex: 0, yAxisIndex: 0, data: d.amounts,
+        itemStyle: { color: 'rgba(148,163,184,0.30)' }
+      },
+      {
+        name: '每日净流入(亿)', type: 'bar', xAxisIndex: 1, yAxisIndex: 2,
+        data: d.flows.map(v => ({ value: v, itemStyle: { color: v >= 0 ? '#dc2626' : '#16a34a' } })),
+        markArea: { silent: true, data: bottomAreas }
+      }
+    ]
+  }, true);
+  setTimeout(() => CHART.resize(), 80);
+
+  // 信号明细列表
+  const sigBox = document.getElementById('signalsBox');
+  if (sigBox && signals.length) {
+    sigBox.innerHTML = `
+      <div class="sig-box">
+        <div style="font-weight:700;margin-bottom:6px;">当前周期监测到的${d.is_broad ? '国家队' : '大资金'}入场 / 退场信号（共 ${signals.length} 次）</div>
+        ${signals.slice().reverse().map(s => {
+          const badgeCls = s.type === 'entry' ? 'tag-nt-in' : 'tag-nt-out';
+          const icon = s.type === 'entry' ? '▲' : '▼';
+          return `
+            <div class="sig-item">
+              <span class="tag ${badgeCls}">${icon} ${s.tag}</span>
+              <b>${s.start_date} ~ ${s.end_date}</b>
+              <span class="${clsVal(s.total_flow_yi)}" style="font-weight:700;">${s.bottom_label}</span>
+              <span style="color:var(--sub);">占规模 ${fmtPct(s.pct_scale)} · ${s.reason}</span>
+            </div>`;
+        }).join('')}
+      </div>`;
+  } else if (sigBox) {
+    sigBox.innerHTML = '';
+  }
+
+  // 成分 ETF 明细（含实时IOPV与折溢价）
+  const box = document.getElementById('constituentsBox');
+  if (kind === 'group' && d.constituent_codes && d.constituent_codes.length) {
+    const list = DATA.etfs.filter(x => d.constituent_codes.includes(x.code))
+      .sort((a, b) => (b.flow_1d || 0) - (a.flow_1d || 0));
+    box.innerHTML = `
+      <div style="font-weight:700;margin-bottom:6px;">成分 ETF（按今日净申购降序，点击单只查看10年详情）</div>
+      <table><thead><tr><th>代码</th><th>名称</th><th>最新价</th><th>实时买入价(卖一)</th><th>实时折溢价%</th><th>今日%</th><th>5日%</th><th>今日成交(亿)</th><th>今日净申购(亿)</th><th>5日净申购(亿)</th><th>连增</th></tr></thead>
+      <tbody>${list.map(x => `
+        <tr onclick="openDetail('etf','${x.code}')">
+          <td><b>${x.code}</b></td><td>${x.name}</td><td>${fmtNum(x.price,3)}</td>
+          <td><span class="ask-badge">${fmtNum(x.ask1,3)}</span></td>
+          <td>${renderPremCell(x.premium_pct)}</td>
+          <td class="${clsVal(x.pct_1d)}">${fmtPct(x.pct_1d)}</td>
+          <td class="${clsVal(x.pct_5d)}">${fmtPct(x.pct_5d)}</td>
+          <td>${fmtNum(x.amt_1d,2)}</td>
+          <td class="${x.has_share?clsVal(x.flow_1d):'flat'}">${x.has_share?fmtFlow(x.flow_1d):'--'}</td>
+          <td class="${x.has_share?clsVal(x.flow_5d):'flat'}">${x.has_share?fmtFlow(x.flow_5d):'--'}</td>
+          <td>${x.streak > 0 ? x.streak + '天' : '-'}</td>
+        </tr>`).join('')}</tbody></table>`;
+  } else {
+    box.innerHTML = '';
+  }
+}
+
+function closeModal() { document.getElementById('detailModal').classList.remove('show'); }
+
+document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#modeSeg button').forEach(x => x.classList.remove('active'));
+  b.classList.add('active'); MODE = b.dataset.mode;
+  SORT_KEY = MODE === 'intraday' ? 'amt_1d' : 'flow_1d';
+  renderCardWall(); renderTable();
+});
+
+function closePopovers() {
+  document.getElementById('singleDatePop').classList.remove('show');
+  document.getElementById('customMultiPop').classList.remove('show');
+}
+
+function setActivePeriodBtn(periodKey) {
+  document.querySelectorAll('#periodSeg button').forEach(x => {
+    x.classList.toggle('active', x.dataset.period === periodKey);
+  });
+}
+
+function resetToPresetPeriod(pKey = '1d') {
+  closePopovers();
+  PERIOD = pKey;
+  const wasCustom = CUSTOM_QUERY.mode !== 'preset';
+  CUSTOM_QUERY = { mode: 'preset', n_days: 10, start_date: '', end_date: '' };
+  setActivePeriodBtn(pKey);
+  if (SORT_KEY.endsWith('_custom')) SORT_KEY = MODE === 'intraday' ? 'amt_1d' : 'flow_1d';
+  if (wasCustom) {
+    loadSnapshot(false);
+  } else {
+    renderCustomBanner();
+    renderCardWall();
+    renderTable();
+  }
+}
+
+function pickQuickSingleOffset(calDays) {
+  const maxD = (DATA && DATA.date_bounds && DATA.date_bounds.kline_max) || new Date().toISOString().slice(0, 10);
+  const dt = new Date(maxD + 'T00:00:00');
+  dt.setDate(dt.getDate() - calDays);
+  document.getElementById('singleDateInput').value = dt.toISOString().slice(0, 10);
+  applySingleDate();
+}
+
+function pickLatestShareDate() {
+  const sd = (DATA && DATA.date_bounds && DATA.date_bounds.share_max) || '';
+  if (!sd) return;
+  document.getElementById('singleDateInput').value = sd;
+  applySingleDate();
+}
+
+function applySingleDate() {
+  const dVal = document.getElementById('singleDateInput').value;
+  if (!dVal) return;
+  closePopovers();
+  PERIOD = 'single';
+  CUSTOM_QUERY = { mode: 'date', n_days: 1, start_date: dVal, end_date: dVal };
+  setActivePeriodBtn('single');
+  loadSnapshot(false);
+}
+
+function applyCustomNDays(presetN = null) {
+  const inp = document.getElementById('customNDaysInput');
+  const nVal = presetN !== null ? presetN : parseInt(inp.value, 10);
+  if (!nVal || nVal < 1) return;
+  const clamped = Math.min(Math.max(nVal, 1), 2500);
+  inp.value = clamped;
+  closePopovers();
+  PERIOD = 'custom';
+  CUSTOM_QUERY = { mode: 'ndays', n_days: clamped, start_date: '', end_date: '' };
+  setActivePeriodBtn('custom');
+  loadSnapshot(false);
+}
+
+function pickQuickRange(kind) {
+  const maxD = (DATA && DATA.date_bounds && DATA.date_bounds.kline_max) || new Date().toISOString().slice(0, 10);
+  const dt = new Date(maxD + 'T00:00:00');
+  if (kind === '1m') dt.setMonth(dt.getMonth() - 1);
+  else if (kind === '3m') dt.setMonth(dt.getMonth() - 3);
+  else if (kind === '6m') dt.setMonth(dt.getMonth() - 6);
+  else if (kind === 'ytd') { dt.setMonth(0); dt.setDate(1); }
+  document.getElementById('rangeStartInput').value = dt.toISOString().slice(0, 10);
+  document.getElementById('rangeEndInput').value = maxD;
+  applyDateRange();
+}
+
+function applyDateRange() {
+  const sVal = document.getElementById('rangeStartInput').value;
+  const eVal = document.getElementById('rangeEndInput').value;
+  if (!sVal || !eVal) return;
+  closePopovers();
+  PERIOD = 'custom';
+  CUSTOM_QUERY = { mode: 'range', n_days: 10, start_date: sVal, end_date: eVal };
+  setActivePeriodBtn('custom');
+  loadSnapshot(false);
+}
+
+document.querySelectorAll('#periodSeg button').forEach(b => b.onclick = (e) => {
+  e.stopPropagation();
+  const p = b.dataset.period;
+  if (p === 'single') {
+    const pop = document.getElementById('singleDatePop');
+    const isOpen = pop.classList.contains('show');
+    closePopovers();
+    if (!isOpen) pop.classList.add('show');
+    return;
+  }
+  if (p === 'custom') {
+    const pop = document.getElementById('customMultiPop');
+    const isOpen = pop.classList.contains('show');
+    closePopovers();
+    if (!isOpen) pop.classList.add('show');
+    return;
+  }
+  resetToPresetPeriod(p);
+});
+
+document.addEventListener('click', (e) => {
+  const wrap = document.getElementById('periodWrap');
+  if (wrap && !wrap.contains(e.target)) closePopovers();
+});
+
+document.querySelectorAll('#detailDaysSeg button').forEach(b => b.onclick = () => {
+  const newDays = Number(b.dataset.days);
+  syncDetailDayButtons(newDays);
+  if (DETAIL_CTX.key) openDetail(DETAIL_CTX.kind, DETAIL_CTX.key, newDays);
+});
+
+document.querySelectorAll('th[data-sort]').forEach(th => th.onclick = () => {
+  const k = th.dataset.sort;
+  if (SORT_KEY === k) SORT_DESC = !SORT_DESC; else { SORT_KEY = k; SORT_DESC = true; }
+  renderTable();
+});
+
+document.getElementById('autoBtn').onclick = function() {
+  AUTO_ON = !AUTO_ON;
+  this.textContent = AUTO_ON ? '自动刷新: 开(10s)' : '自动刷新: 关';
+};
+
+window.addEventListener('resize', () => CHART && CHART.resize());
+loadSnapshot(false);
+setInterval(() => { if (AUTO_ON) loadSnapshot(false); }, 10000);
+</script>
+</body>
+</html>

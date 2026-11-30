@@ -1,0 +1,57 @@
+name: Daily ETF Data Update (v2.1 Static)
+
+on:
+  schedule:
+    - cron: '55 0 * * 1-5'
+    - cron: '25 7 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      kline_days:
+        description: '增量同步日K天数（默认15，填2500可全量重拉10年）'
+        required: false
+        default: '15'
+      share_days:
+        description: '增量同步官方份额天数（默认5）'
+        required: false
+        default: '5'
+
+permissions:
+  contents: write
+
+jobs:
+  update-etf-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests pandas akshare tzdata
+
+      - name: Hydrate & Sync Incremental Data to docs/data/
+        env:
+          ETF_BYPASS_PROXY: '1'
+        run: |
+          KDAYS="${{ github.event.inputs.kline_days || '15' }}"
+          SDAYS="${{ github.event.inputs.share_days || '5' }}"
+          python export_static.py --sync-actions --kline-days "$KDAYS" --share-days "$SDAYS"
+
+      - name: Commit & Push updated static data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/recent.json docs/data/history_10y.json
+          if git diff --cached --quiet; then
+            echo "No data changes to commit."
+          else
+            git commit -m "chore: update ETF static data ($(TZ='Asia/Shanghai' date '+%Y-%m-%d %H:%M'))"
+            git push
+          fi
