@@ -2,8 +2,11 @@ name: Daily ETF Data Update (v2.4)
 
 on:
   schedule:
+    # 北京时间 08:55 盘前（UTC 00:55）：核对前一日数据完整性，无变化则自动跳过提交
     - cron: '55 0 * * 1-5'
-    - cron: '25 7 * * 1-5'
+    # 北京时间 17:00 收盘兜底（UTC 09:00）：本地 16:30 自动化失败时的备份链路
+    # 注意：当日日K约在 15:40-15:55 发布，故不能早于 16:00
+    - cron: '0 9 * * 1-5'
   workflow_dispatch:
     inputs:
       kline_days:
@@ -40,6 +43,30 @@ jobs:
           KDAYS="${{ github.event.inputs.kline_days || '15' }}"
           SDAYS="${{ github.event.inputs.share_days || '5' }}"
           python export_static.py --sync-actions --kline-days "$KDAYS" --share-days "$SDAYS"
+      - name: Verify today's kline is present
+        run: |
+          python - <<'PY'
+          import datetime, json
+          from zoneinfo import ZoneInfo
+
+          today = datetime.datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d")
+          with open("docs/data/recent.json", encoding="utf-8") as f:
+              data = json.load(f)
+          bounds = data.get("date_bounds", {})
+          kmax = bounds.get("kline_max", "")
+          smax = data.get("share_date", "")
+          print(f"当日 {today} | K线最新 {kmax} | 份额截止 {smax}")
+
+          if kmax != today:
+              print(
+                  f"::warning::当日K线未入库（最新 {kmax}），数据落后一天。"
+                  "可能原因：数据源尚未发布当日K线，或腾讯K线接口端点已变更，"
+                  "请检查 data_engine.py 顶部的 TX_KLINE_ENDPOINTS 端点表。"
+              )
+          else:
+              print("✅ 当日K线已入库")
+          # 官方份额为 T+1 披露，比当日早一天属正常，不告警
+          PY
       - name: Commit & Push updated static data
         run: |
           git config user.name "github-actions[bot]"
