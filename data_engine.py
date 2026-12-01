@@ -49,6 +49,27 @@ def bj_now() -> datetime.datetime:
     return datetime.datetime.now(BJ_TZ)
 
 
+# =========================================================
+# 腾讯日K多端点容错表
+# 实测(2026-12-01)：web.ifzq.gtimg.cn 的 fqkline 老接口已被腾讯 WAF 拦截(HTTP 501)，
+# 而 newfqkline 新接口 / ifzq.gtimg.cn / proxy.finance.qq.com 仍可正常返回，
+# 返回体均为前复权 qfqday，字段口径一致，可安全互为备份。
+# =========================================================
+TX_KLINE_ENDPOINTS = [
+    "https://web.ifzq.gtimg.cn/appstock/app/newfqkline/get",
+    "https://ifzq.gtimg.cn/appstock/app/newfqkline/get",
+    "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get",
+    "https://ifzq.gtimg.cn/appstock/app/fqkline/get",
+    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
+]
+
+# 单端点连续失败几次后熔断，熔断时长(秒)
+EP_FAIL_THRESHOLD = 3
+EP_COOLDOWN_SEC = 180.0
+# 腾讯接口全局最小请求间隔(秒)，避免并发抓取被限流
+TX_MIN_INTERVAL = 0.04
+
+
 class DataEngine:
     def __init__(self, db_path: str = DB_PATH):
         self.cfg = load_config()
@@ -58,6 +79,9 @@ class DataEngine:
         self._quote_lock = threading.Lock()
 
         self._quote_cache = {"ts": 0.0, "data": {}}
+        self._kline_ep_state = {u: {"fail": 0, "down_until": 0.0} for u in TX_KLINE_ENDPOINTS}
+        self._kline_ep_lock = threading.Lock()
+        self._kline_next_ts = 0.0
         self._iopv_cache = {
             "ts": 0.0,
             "cooldown_until": 0.0,
@@ -476,25 +500,60 @@ class DataEngine:
             cur_end = cur_start - datetime.timedelta(days=1)
         return chunks
 
+    def _ep_available(self, url: str) -> bool:
+        st = self._kline_ep_state.get(url)
+        if not st:
+            return True
+        return st["down_until"] <= time.time()
+
+    def _ep_mark(self, url: str, ok: bool):
+        st = self._kline_ep_state.get(url)
+        if not st:
+            return
+        with self._kline_ep_lock:
+            if ok:
+                st["fail"] = 0
+                st["down_until"] = 0.0
+            else:
+                st["fail"] += 1
+                if st["fail"] >= EP_FAIL_THRESHOLD:
+                    st["down_until"] = time.time() + EP_COOLDOWN_SEC
+                    st["fail"] = 0
+
+    def _tx_throttle(self):
+        with self._kline_ep_lock:
+            now = time.time()
+            wait = self._kline_next_ts - now
+            if wait > 0:
+                time.sleep(min(wait, 0.5))
+                now = time.time()
+            self._kline_next_ts = now + TX_MIN_INTERVAL
+
     def _fetch_kline_window_tx(
         self, sess: requests.Session, tx_code: str, start_str: str, end_str: str, limit_n: int, is_index: bool
     ) -> List[tuple]:
+        """腾讯日K：多端点轮换 + 失败熔断，保持前复权口径一致。"""
         adjs = [""] if is_index else ["qfq", ""]
         for adj in adjs:
-            url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={tx_code},day,{start_str},{end_str},{limit_n},{adj}"
-            for attempt in range(2):
+            for base in TX_KLINE_ENDPOINTS:
+                if not self._ep_available(base):
+                    continue
+                url = f"{base}?param={tx_code},day,{start_str},{end_str},{limit_n},{adj}"
                 try:
+                    self._tx_throttle()
                     resp = sess.get(url, timeout=12)
                     if resp.status_code != 200:
-                        time.sleep(0.3 * (attempt + 1))
+                        self._ep_mark(base, False)
                         continue
                     js = resp.json()
                     node = js.get("data", {}).get(tx_code, {})
                     if not isinstance(node, dict):
+                        self._ep_mark(base, False)
                         continue
+                    self._ep_mark(base, True)
                     rows = node.get("qfqday") or node.get("day") or []
                     if not rows:
-                        break
+                        break  # 该复权口径无数据，换下一个口径
                     parsed = []
                     for r in rows:
                         if len(r) < 6:
@@ -506,7 +565,8 @@ class DataEngine:
                     if parsed:
                         return parsed
                 except Exception:
-                    time.sleep(0.35 * (attempt + 1))
+                    self._ep_mark(base, False)
+                    continue
         return []
 
     def _fetch_single_kline_sina(self, tx_code: str, days: int = 2500, is_index: bool = False) -> List[tuple]:

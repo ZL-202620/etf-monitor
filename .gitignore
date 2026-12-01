@@ -6,3 +6,7 @@ __pycache__/
 *.db-shm
 .DS_Store
 Thumbs.db
+
+# WorkBuddy 本地产物（记忆、验证截图、应用标记），不纳入版本管理
+.workbuddy/
+.wbapp_*.genie

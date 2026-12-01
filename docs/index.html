@@ -560,6 +560,7 @@ let HISTORY_10Y = null;   // docs/data/history_10y.json (后台静默预加载/�
 let HISTORY_PROMISE = null;
 let LIVE_QUOTES = {};     // tx_code -> quote object (浏览器直连腾讯实时刷新)
 let LAST_LIVE_TIME = '--';
+let LIVE_SOURCE = '';     // 实时行情来源标记
 let DATA = null;          // 计算后的完整视图快照
 
 let ETF_META = {};        // code -> meta
@@ -666,17 +667,9 @@ function extractTencentIopv(parts, price) {
   return 0;
 }
 
-async function fetchTencentQuotesBrowser(txCodes) {
-  const chunkSize = 45;
-  const tasks = [];
-  for (let i = 0; i < txCodes.length; i += chunkSize) {
-    tasks.push(loadScriptChunk(txCodes.slice(i, i + chunkSize)));
-  }
-  await Promise.all(tasks);
-
+function parseTxQuotes(txCodes) {
   const bjDate = getBeijingParts().dateStr;
   const parsed = {};
-  let count = 0;
   for (const tx of txCodes) {
     const raw = window['v_' + tx];
     if (!raw || typeof raw !== 'string') continue;
@@ -703,11 +696,39 @@ async function fetchTencentQuotesBrowser(txCodes) {
       amount_yi: amountYi, turnover_rate: turnover,
       rt_iopv: rtIopv, trade_date: tradeDate, quote_time: rawTime,
     };
-    count++;
   }
+  return parsed;
+}
+
+async function fetchTencentQuotesBrowser(txCodes) {
+  const batch = (list, size) => {
+    const t = [];
+    for (let i = 0; i < list.length; i += size) t.push(loadScriptChunk(list.slice(i, i + size)));
+    return Promise.all(t);
+  };
+
+  // 第一轮：45 只/片
+  await batch(txCodes, 45);
+  let parsed = parseTxQuotes(txCodes);
+
+  // 第二轮：对缺失标的拆成 12 只/片重试一次，应对分片超时或限流
+  const missing = txCodes.filter((tx) => !parsed[tx]);
+  if (missing.length > 0) {
+    await batch(missing, 12);
+    parsed = Object.assign(parsed, parseTxQuotes(missing));
+  }
+  // 第三轮：仍有缺失则逐只补拉（上限 80 只，避免拖慢首屏）
+  const stillMissing = txCodes.filter((tx) => !parsed[tx]);
+  if (stillMissing.length > 0 && stillMissing.length <= 80) {
+    await batch(stillMissing, 1);
+    parsed = Object.assign(parsed, parseTxQuotes(stillMissing));
+  }
+
+  const count = Object.keys(parsed).length;
   if (count > 0) {
     LIVE_QUOTES = parsed;
     LAST_LIVE_TIME = getBeijingParts().timeStr;
+    LIVE_SOURCE = '腾讯';
   }
   return count;
 }
@@ -1463,7 +1484,7 @@ function renderAll() {
   const liveCnt = Object.keys(LIVE_QUOTES).length;
   document.getElementById('syncMsg').textContent =
     liveCnt > 0
-      ? `浏览器直连实时行情正常（已连 ${liveCnt} 只标的 · 实时IOPV ${DATA.rt_iopv_count} 只）`
+      ? `浏览器直连实时行情正常（源: ${LIVE_SOURCE || '腾讯'} · 已连 ${liveCnt} 只标的 · 实时IOPV ${DATA.rt_iopv_count} 只）`
       : `当前展示静态历史数据（实时行情未连接或处于离线状态）`;
 
   document.getElementById('scheduleInfo').innerHTML =
