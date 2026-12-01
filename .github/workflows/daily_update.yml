@@ -1,4 +1,4 @@
-name: Daily ETF Data Update (v2.1 Static)
+name: Daily ETF Data Update (v2.4)
 
 on:
   schedule:
@@ -24,18 +24,15 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install requests pandas akshare tzdata
-
       - name: Hydrate & Sync Incremental Data to docs/data/
         env:
           ETF_BYPASS_PROXY: '1'
@@ -43,7 +40,6 @@ jobs:
           KDAYS="${{ github.event.inputs.kline_days || '15' }}"
           SDAYS="${{ github.event.inputs.share_days || '5' }}"
           python export_static.py --sync-actions --kline-days "$KDAYS" --share-days "$SDAYS"
-
       - name: Commit & Push updated static data
         run: |
           git config user.name "github-actions[bot]"

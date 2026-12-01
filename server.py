@@ -39,13 +39,18 @@ def job_morning_shares_retry():
             engine.sync_shares(lookback_days=5)
 
 
-def job_intraday_prefetch():
-    if not engine.get_market_status()["is_trading"]:
+def job_midday_review():
+    if not engine.is_trading_day():
         return
-    _, etf_meta, idx_codes = engine.get_universe()
-    all_tx = [m["tx_code"] for m in etf_meta.values()] + idx_codes
-    engine.fetch_tencent_quotes(all_tx, force=True)
-    engine.get_iopv_map(force=False)
+    print("[Scheduler 11:32] 午间休市，生成上午半日复盘快照...")
+    engine.capture_session_snapshot("am")
+
+
+def job_post_close_review():
+    if not engine.is_trading_day():
+        return
+    print("[Scheduler 15:05] 下午休市，生成全天收盘复盘快照...")
+    engine.capture_session_snapshot("pm")
 
 
 def job_eod_klines():
@@ -53,6 +58,16 @@ def job_eod_klines():
         return
     print("[Scheduler 15:15] 执行盘后日 K 线固化同步...")
     engine.sync_klines(days=15)
+    engine.capture_session_snapshot("pm")
+
+
+def job_intraday_prefetch():
+    if not engine.get_market_status()["is_trading"]:
+        return
+    _, etf_meta, idx_codes = engine.get_universe()
+    all_tx = [m["tx_code"] for m in etf_meta.values()] + idx_codes
+    engine.fetch_tencent_quotes(all_tx, force=True)
+    engine.get_iopv_map(force=False)
 
 
 def get_next_jobs_summary():
@@ -78,6 +93,16 @@ async def lifespan(app: FastAPI):
         id="morning_shares_retry", name="份额延迟兜底补拉(09:10)", replace_existing=True,
     )
     scheduler.add_job(
+        job_midday_review,
+        CronTrigger(day_of_week="mon-fri", hour=11, minute=32, timezone=BJ_TZ),
+        id="midday_review", name="午间上午复盘(11:32)", replace_existing=True,
+    )
+    scheduler.add_job(
+        job_post_close_review,
+        CronTrigger(day_of_week="mon-fri", hour=15, minute=5, timezone=BJ_TZ),
+        id="post_close_review", name="下午全天复盘(15:05)", replace_existing=True,
+    )
+    scheduler.add_job(
         job_eod_klines,
         CronTrigger(day_of_week="mon-fri", hour=15, minute=15, timezone=BJ_TZ),
         id="eod_klines", name="盘后日K线固化(15:15)", replace_existing=True,
@@ -94,7 +119,7 @@ async def lifespan(app: FastAPI):
     scheduler.shutdown(wait=False)
 
 
-app = FastAPI(title="A股全维度ETF实时监测台 v2.1", lifespan=lifespan)
+app = FastAPI(title="A股全维度ETF实时监测台 v2.7", lifespan=lifespan)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -119,6 +144,65 @@ def api_snapshot(
         start_date=start_date,
         end_date=end_date,
     )
+
+
+
+@app.get("/api/holdings")
+def api_get_holdings():
+    snap = engine.get_dashboard_snapshot(force=False)
+    return snap.get("holdings_summary", {})
+
+
+@app.post("/api/holdings")
+def api_save_holding(
+    code: str = Query(...),
+    cost_price: float = Query(..., gt=0),
+    shares: float = Query(..., gt=0),
+    buy_date: str = Query(""),
+    notes: str = Query(""),
+):
+    res = engine.save_user_holding(code, cost_price, shares, buy_date, notes)
+    return res
+
+
+@app.delete("/api/holdings")
+def api_delete_holding(code: str = Query(...)):
+    return engine.delete_user_holding(code)
+
+
+
+@app.get("/api/trade_logs")
+def api_get_trade_logs(limit: int = Query(30, ge=1, le=200)):
+    return {"items": engine.get_trade_logs(limit=limit)}
+
+
+@app.post("/api/trade_logs")
+def api_add_trade_log(
+    code: str = Query(...),
+    op_type: str = Query("加仓"),
+    price: float = Query(0.0, ge=0),
+    amount_yuan: float = Query(0.0, ge=0),
+    reason: str = Query(""),
+):
+    return engine.add_trade_log(code=code, op_type=op_type, price=price, amount_yuan=amount_yuan, reason=reason)
+
+
+@app.delete("/api/trade_logs")
+def api_delete_trade_log(log_id: int = Query(...)):
+    return engine.delete_trade_log(log_id=log_id)
+
+@app.get("/api/review")
+def api_review(
+    phase: str = Query("auto"),
+    session_date: str = Query(""),
+):
+    return engine.get_session_review(phase=phase, session_date=session_date)
+
+
+@app.post("/api/review/capture")
+def api_review_capture(phase: str = Query("pm")):
+    cnt = engine.capture_session_snapshot(phase if phase in ("am", "pm") else "pm")
+    return {"ok": True, "saved": cnt, "phase": phase}
 
 
 @app.get("/api/detail")
@@ -182,9 +266,9 @@ if __name__ == "__main__":
         raise SystemExit(0)
 
     print("=" * 68)
-    print("[启动] A股全维度 ETF 实时监测台 v2.1 (全市场自动归类版) 正在启动...")
+    print("[启动] A股全维度 ETF 实时监测台 v2.7 (午盘/尾盘复盘版) 正在启动...")
     print(f"[地址] 访问地址: {url}")
-    print("[特性] 全市场ETF自动归类 + 93xxxx指数智能回退 + 10年日K + 实时IOPV折溢价")
+    print("[特性] 我的持仓管理 + 智能加减仓评判 + 宽基/行业PE/PB分位估值 + 午盘/全天复盘")
     print(f"[网络] 直连绕过代理: {'已开启' if cfg.get('bypass_system_proxy') else '未开启'}")
     print("[提示] 保持本窗口打开即可持续服务，关闭窗口即停止")
     print("=" * 68)

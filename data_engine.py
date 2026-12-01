@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 import requests
-from etf_catalog import CATEGORIES, build_universe_from_discovered
+from etf_catalog import CATEGORIES, build_universe_from_discovered, BENCHMARK_VALUATIONS, LINKED_FUND_MAP, ASSET_BUCKETS, VALUATION_AS_OF
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "etf_monitor.db")
@@ -137,6 +137,43 @@ class DataEngine:
             """)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_kline_code_date ON daily_kline(code, trade_date)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_share_code_date ON daily_share(code, trade_date)")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS user_holdings (
+                    code TEXT PRIMARY KEY,
+                    cost_price REAL NOT NULL,
+                    shares REAL NOT NULL,
+                    buy_date TEXT,
+                    notes TEXT,
+                    updated_at TEXT
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS intraday_snapshots (
+                    session_date TEXT NOT NULL,
+                    session_phase TEXT NOT NULL,
+                    target_type TEXT NOT NULL,
+                    target_key TEXT NOT NULL,
+                    price REAL,
+                    pct_chg REAL,
+                    amount_yi REAL,
+                    vol_ratio REAL,
+                    premium_pct REAL,
+                    captured_at TEXT,
+                    PRIMARY KEY (session_date, session_phase, target_type, target_key)
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS trade_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    code TEXT NOT NULL,
+                    name TEXT,
+                    op_type TEXT NOT NULL,
+                    price REAL,
+                    amount_yuan REAL,
+                    reason TEXT,
+                    created_at TEXT NOT NULL
+                )
+            """)
             conn.commit()
 
     def _load_discovered_etfs_from_db(self):
@@ -1274,6 +1311,7 @@ class DataEngine:
             kline_map.get("sh000300", []), quotes.get("sh000300"), range_mode, n_days, start_date, end_date
         ) if range_mode != "preset" else {"actual_start": "", "actual_end": "", "days": 0}
 
+        dyn_valuations = self.get_dynamic_valuations(kline_map, quotes)
         etf_rows = {}
         latest_share_date = "--"
         all_share_dates = set()
@@ -1374,7 +1412,16 @@ class DataEngine:
                 "close_custom": close_custom,
                 "flow_custom": flow_custom,
                 "has_share_custom": has_share_custom,
+                "pe": dyn_valuations.get(m["group_id"], {}).get("pe"),
+                "pe_pct": dyn_valuations.get(m["group_id"], {}).get("pe_pct"),
+                "pb": dyn_valuations.get(m["group_id"], {}).get("pb"),
+                "pb_pct": dyn_valuations.get(m["group_id"], {}).get("pb_pct"),
+                "div_yield": dyn_valuations.get(m["group_id"], {}).get("div_yield"),
+                "val_status": dyn_valuations.get(m["group_id"], {}).get("status", "合理"),
+                "val_advice": dyn_valuations.get(m["group_id"], {}).get("advice", ""),
                 "streak": streak,
+                "linked_fund": LINKED_FUND_MAP.get(code),
+                "bucket_info": ASSET_BUCKETS.get(m["group_id"], {"bucket": "satellite", "label": "卫星配置"}),
                 "tags": tags,
             }
 
@@ -1480,12 +1527,14 @@ class DataEngine:
             card_pct_mtd = idx_data["pct_mtd"] if (idx_data and has_valid_idx_quote) else w_mtd
             card_pct_custom = (idx_data["pct_custom"] if (idx_data and has_valid_idx_quote and idx_data["pct_custom"] is not None) else w_custom)
 
+            val_info = dyn_valuations.get(g["id"], {})
             group_cards.append({
                 "id": g["id"],
                 "category": g["category"],
                 "name": g["name"],
                 "count": cnt,
                 "index": idx_data if has_valid_idx_quote else None,
+                "valuation": val_info,
                 "avg_premium_pct": avg_prem,
                 "pct_1d": card_pct_1d,
                 "pct_3d": card_pct_3d,
@@ -1553,6 +1602,8 @@ class DataEngine:
             "next_jobs": next_jobs or [],
             "categories": CATEGORIES,
             "groups": group_cards,
+            "valuations": BENCHMARK_VALUATIONS,
+            "holdings_summary": self.get_holdings_summary(quotes, etf_meta, group_cards, dyn_valuations=dyn_valuations),
             "heatmap": {"dates": [d[5:] for d in recent_5_dates], "rows": heatmap_rows[:12]},
             "etfs": list(etf_rows.values()),
         }
@@ -1763,6 +1814,672 @@ class DataEngine:
                 "flows": all_flows[-cut:],
                 "constituent_codes": codes,
             }
+
+
+
+    # =========================================================
+    # 9. 我的持仓管理与智能加减仓评判系统（v2.3）
+    # =========================================================
+    def get_user_holdings(self) -> List[dict]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT code, cost_price, shares, buy_date, notes, updated_at FROM user_holdings ORDER BY updated_at DESC"
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def save_user_holding(self, code: str, cost_price: float, shares: float, buy_date: str = "", notes: str = "") -> dict:
+        c = str(code).strip().zfill(6)
+        if not c.isdigit() or len(c) != 6:
+            return {"ok": False, "message": "基金代码必须为6位数字"}
+        cp = max(float(cost_price or 0.0), 0.0001)
+        sh = max(float(shares or 0.0), 1.0)
+        now_s = bj_now().strftime("%Y-%m-%d %H:%M:%S")
+        bd = (buy_date or bj_now().strftime("%Y-%m-%d")).strip()[:10]
+        nt = str(notes or "").strip()
+
+        with self.lock, self._conn() as conn:
+            conn.execute("""
+                INSERT OR REPLACE INTO user_holdings (code, cost_price, shares, buy_date, notes, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (c, cp, sh, bd, nt, now_s))
+            conn.commit()
+        return {"ok": True, "code": c, "cost_price": cp, "shares": sh, "message": f"持仓 {c} 保存成功"}
+
+    def delete_user_holding(self, code: str) -> dict:
+        c = str(code).strip().zfill(6)
+        with self.lock, self._conn() as conn:
+            conn.execute("DELETE FROM user_holdings WHERE code=?", (c,))
+            conn.commit()
+        return {"ok": True, "code": c, "message": f"持仓 {c} 已删除"}
+
+    def evaluate_single_holding(
+        self,
+        code: str,
+        cost_price: float,
+        shares: float,
+        live_q: Optional[dict],
+        etf_meta: dict,
+        valuation_info: dict,
+        flow_5d: float,
+    ) -> dict:
+        m = etf_meta.get(code, {})
+        name = (live_q and live_q.get("name")) or m.get("name") or f"ETF-{code}"
+        group_id = m.get("group_id", "")
+        group_name = m.get("group_name", "其他方向")
+        cur_price = (live_q and live_q.get("price")) or 0.0
+        prem = (live_q and live_q.get("premium_pct"))
+
+        cost_val = round(cost_price * shares, 2)
+        market_val = round(cur_price * shares, 2) if cur_price > 0 else cost_val
+        pnl = round(market_val - cost_val, 2)
+        pnl_pct = round((cur_price / cost_price - 1.0) * 100.0, 2) if (cost_price > 0 and cur_price > 0) else 0.0
+
+        pe_pct = valuation_info.get("pe_pct")
+        val_status = valuation_info.get("status", "合理")
+
+        # 智能加减仓综合决策算法
+        action = "持有"
+        action_level = "info"  # success (加仓) | danger (减仓/止盈) | warning (高溢价预警) | info (持有)
+        reasons = []
+
+        # 1. 减仓 / 止盈场景判断
+        if pnl_pct >= 28.0:
+            action = "分批止盈"
+            action_level = "danger"
+            reasons.append(f"浮盈达+{pnl_pct:.1f}%，超额收益显著，建议先止盈1/3或收回本金")
+        elif pnl_pct >= 18.0 and pe_pct is not None and pe_pct >= 75.0:
+            action = "分批减仓"
+            action_level = "danger"
+            reasons.append(f"浮盈+{pnl_pct:.1f}%且板块PE处于高分位({pe_pct}%)，防范均值回归回调")
+        elif prem is not None and prem >= 2.0:
+            action = "高溢价减仓"
+            action_level = "warning"
+            reasons.append(f"场内溢价达+{prem:.2f}%过高，警惕溢价平价挤压，建议逢高抛出或套利")
+        # 2. 加仓 / 网格低吸场景判断
+        elif pnl_pct <= -10.0 and pe_pct is not None and pe_pct <= 35.0:
+            action = "网格加仓"
+            action_level = "success"
+            reasons.append(f"处于低估区间(PE分位{pe_pct}%)且浮亏{pnl_pct:.1f}%，安全垫充足，建议金字塔加仓1~2份拉低均价")
+        elif pnl_pct <= -6.0 and "极度低估" in val_status:
+            action = "积极补仓"
+            action_level = "success"
+            reasons.append(f"板块处于极度低估期({val_status})，浮亏达补仓区间，建议分步低吸")
+        elif pnl_pct >= -3.0 and pnl_pct <= 4.0 and pe_pct is not None and pe_pct <= 25.0 and flow_5d > 1.0:
+            action = "可加仓布局"
+            action_level = "success"
+            reasons.append(f"估值处于历史后25%低位，且5日主力净流入+{flow_5d:.1f}亿，顺势建仓")
+        elif pnl_pct <= -18.0 and (pe_pct is None or pe_pct > 60.0):
+            action = "谨慎观望"
+            action_level = "warning"
+            reasons.append(f"深度浮亏{pnl_pct:.1f}%但所属方向估值并未见底，不盲目接飞刀，等待右侧企稳")
+        else:
+            action = "耐心持有"
+            action_level = "info"
+            reasons.append(f"盈亏幅度({pnl_pct:+.1f}%)与估值({val_status})均在正常波动区间，耐心持有待轮动")
+
+        return {
+            "code": code,
+            "name": name,
+            "group_id": group_id,
+            "group_name": group_name,
+            "current_price": cur_price,
+            "cost_price": cost_price,
+            "shares": shares,
+            "cost_value": cost_val,
+            "market_value": market_val,
+            "pnl": pnl,
+            "pnl_pct": pnl_pct,
+            "premium_pct": prem,
+            "pe": valuation_info.get("pe"),
+            "pe_pct": pe_pct,
+            "pb": valuation_info.get("pb"),
+            "val_status": val_status,
+            "action": action,
+            "action_level": action_level,
+            "reasons": reasons,
+        }
+
+    def get_holdings_summary(self, quotes: dict, etf_meta: dict, groups: list, dyn_valuations: Optional[dict] = None) -> dict:
+        holdings = self.get_user_holdings()
+        dyn_val = dyn_valuations or {g["id"]: g.get("valuation", {}) for g in groups}
+        val_map = {g["id"]: dyn_val.get(g["id"], {}) for g in groups}
+        
+        items = []
+        total_market_val = 0.0
+        total_cost_val = 0.0
+
+        for h in holdings:
+            code = h["code"]
+            m = etf_meta.get(code, {})
+            gid = m.get("group_id", "")
+            tx = m.get("tx_code", "sh" + code)
+            q = quotes.get(tx)
+            v_info = val_map.get(gid, {})
+
+            # 提取所属分组的 5 日净流
+            g_hit = next((x for x in groups if x["id"] == gid), None)
+            f5 = float(g_hit.get("flow_5d") or 0.0) if g_hit else 0.0
+
+            item = self.evaluate_single_holding(
+                code=code,
+                cost_price=float(h["cost_price"]),
+                shares=float(h["shares"]),
+                live_q=q,
+                etf_meta=etf_meta,
+                valuation_info=v_info,
+                flow_5d=f5,
+            )
+            item["buy_date"] = h.get("buy_date", "")
+            item["notes"] = h.get("notes", "")
+            total_market_val += item["market_value"]
+            total_cost_val += item["cost_value"]
+            items.append(item)
+
+        total_market_val = round(total_market_val, 2)
+        total_cost_val = round(total_cost_val, 2)
+        total_pnl = round(total_market_val - total_cost_val, 2)
+        total_pnl_pct = round((total_market_val / total_cost_val - 1.0) * 100.0, 2) if total_cost_val > 0 else 0.0
+
+        for it in items:
+            it["weight_pct"] = round(it["market_value"] / total_market_val * 100.0, 2) if total_market_val > 0 else 0.0
+
+        items.sort(key=lambda x: x["market_value"], reverse=True)
+        bucket_totals = {"defensive": 0.0, "core_broad": 0.0, "hedge": 0.0, "satellite": 0.0}
+        bucket_labels = {
+            "defensive": "防御底仓(红利/债/货基)",
+            "core_broad": "核心宽基(300/50/A500/500)",
+            "hedge": "避险对冲(黄金/商品)",
+            "satellite": "进攻卫星(科技/行业/QDII)",
+        }
+        weighted_pe_pct_num = 0.0
+        weighted_pe_pct_den = 0.0
+        for it in items:
+            b_key = (ASSET_BUCKETS.get(it.get("group_id", "")) or {}).get("bucket", "satellite")
+            it["bucket"] = b_key
+            it["linked_fund"] = LINKED_FUND_MAP.get(it["code"])
+            # 3~5档分批低吸参考价位（基于成本价与现价回撤）
+            ref_base = it["current_price"] if it["current_price"] > 0 else it["cost_price"]
+            it["batch_levels"] = [
+                {"step": "第1档(-3%)", "price": round(ref_base * 0.97, 3), "weight": "20%"},
+                {"step": "第2档(-6%)", "price": round(ref_base * 0.94, 3), "weight": "30%"},
+                {"step": "第3档(-10%)", "price": round(ref_base * 0.90, 3), "weight": "50%"},
+            ]
+            bucket_totals[b_key] = round(bucket_totals.get(b_key, 0.0) + it["market_value"], 2)
+            if it.get("pe_pct") is not None and it["market_value"] > 0:
+                weighted_pe_pct_num += float(it["pe_pct"]) * it["market_value"]
+                weighted_pe_pct_den += it["market_value"]
+
+        allocation = []
+        for b_key, val_amt in bucket_totals.items():
+            pct_w = round(val_amt / total_market_val * 100.0, 1) if total_market_val > 0 else 0.0
+            allocation.append({
+                "key": b_key,
+                "label": bucket_labels[b_key],
+                "market_value": round(val_amt, 2),
+                "weight_pct": pct_w,
+            })
+
+        portfolio_pe_pct = round(weighted_pe_pct_num / weighted_pe_pct_den, 1) if weighted_pe_pct_den > 0 else None
+        max_single_weight = max((x.get("weight_pct") or 0.0) for x in items) if items else 0.0
+        risk_warnings = []
+        if max_single_weight >= 35.0:
+            risk_warnings.append(f"单只标的仓位达 {max_single_weight:.1f}%，注意集中度回撤风险")
+        sat_w = bucket_totals["satellite"] / total_market_val * 100.0 if total_market_val > 0 else 0.0
+        def_w = (bucket_totals["defensive"] + bucket_totals["hedge"]) / total_market_val * 100.0 if total_market_val > 0 else 0.0
+        if sat_w >= 65.0:
+            risk_warnings.append(f"进攻卫星仓位占比 {sat_w:.1f}% 偏高，建议搭配红利低波/固收/黄金底仓平衡波动")
+        if total_market_val > 0 and def_w < 15.0:
+            risk_warnings.append(f"防御与对冲仓位仅 {def_w:.1f}%，震荡市抗跌垫偏薄")
+
+        return {
+            "total_market_value": total_market_val,
+            "total_cost_value": total_cost_val,
+            "total_pnl": total_pnl,
+            "total_pnl_pct": total_pnl_pct,
+            "holdings_count": len(items),
+            "portfolio_pe_pct": portfolio_pe_pct,
+            "allocation": allocation,
+            "risk_warnings": risk_warnings,
+            "trade_logs": self.get_trade_logs(30),
+            "items": items,
+        }
+
+    # =========================================================
+    # 8. 午盘 / 尾盘复盘快照留存与投资机会研判（v2.2）
+    # =========================================================
+    def capture_session_snapshot(self, phase: str, snapshot: Optional[dict] = None) -> int:
+        """
+        固化午盘（11:32）或尾盘/收盘（15:03+）关键截面数据，用于盘中/盘后复盘对比。
+        phase: "am" (上午半日复盘) | "pm" (全天收盘复盘)
+        """
+        if phase not in ("am", "pm"):
+            return 0
+        snap = snapshot or self.get_dashboard_snapshot(force=False)
+        session_date = bj_now().strftime("%Y-%m-%d")
+        captured_at = bj_now().strftime("%Y-%m-%d %H:%M:%S")
+        rows = []
+
+        for g in snap.get("groups", []):
+            rows.append((
+                session_date, phase, "group", g["id"],
+                float(g["index"]["point"]) if g.get("index") else 0.0,
+                float(g.get("pct_1d") or 0.0),
+                float(g.get("amt_1d") or 0.0),
+                1.0,
+                float(g.get("avg_premium_pct")) if g.get("avg_premium_pct") is not None else None,
+                captured_at,
+            ))
+
+        for x in snap.get("etfs", []):
+            rows.append((
+                session_date, phase, "etf", x["code"],
+                float(x.get("price") or 0.0),
+                float(x.get("pct_1d") or 0.0),
+                float(x.get("amt_1d") or 0.0),
+                float(x.get("vol_ratio") or 1.0),
+                float(x.get("premium_pct")) if x.get("premium_pct") is not None else None,
+                captured_at,
+            ))
+
+        if not rows:
+            return 0
+        with self.lock, self._conn() as conn:
+            conn.executemany("""
+                INSERT OR REPLACE INTO intraday_snapshots
+                (session_date, session_phase, target_type, target_key, price, pct_chg, amount_yi, vol_ratio, premium_pct, captured_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, rows)
+            conn.commit()
+        print(f"[Review Snapshot] 已固化 {session_date} [{phase.upper()}] 复盘快照 {len(rows)} 条")
+        return len(rows)
+
+    def _auto_phase_for_review(self) -> str:
+        """
+        智能判断当前适合展示哪一档复盘：
+        - 交易日 11:30 ~ 13:05（午间休市前后）：默认展示「上午半日复盘(am)」
+        - 交易日 15:00 后或非交易日：默认展示「全天收盘复盘(pm)」
+        - 早盘交易中：若今日已有午盘快照则看午盘，否则看最近一个全天收盘快照
+        """
+        now = bj_now()
+        t = now.time()
+        is_td = self.is_trading_day(now.date())
+        if is_td and datetime.time(11, 25) <= t <= datetime.time(13, 10):
+            return "am"
+        return "pm"
+
+    def _score_investment_candidates(
+        self,
+        groups: List[dict],
+        etfs: List[dict],
+        am_map: Dict[Tuple[str, str], dict],
+        phase: str,
+    ) -> dict:
+        """
+        基于多维量化规则输出可关注/可跟踪标的（仅供参考，不构成投资建议）：
+        - 资金吸筹 + 放量确认 + 折溢价安全过滤（剔除高溢价 >= +1.5% 追高风险品种）
+        - 区分「短线动能关注（放量+趋势/午后延续）」与「中线资金吸筹（连增/逆势净申购+低溢价）」
+        """
+        focus_groups = []
+        for g in groups:
+            if g.get("category") in ("bond",):
+                continue
+            p1 = float(g.get("pct_1d") or 0.0)
+            p5 = float(g.get("pct_5d") or 0.0)
+            f1 = float(g.get("flow_1d") or 0.0)
+            f5 = float(g.get("flow_5d") or 0.0)
+            amt1 = float(g.get("amt_1d") or 0.0)
+            prem = g.get("avg_premium_pct")
+
+            am_rec = am_map.get(("group", g["id"]))
+            am_pct = float(am_rec["pct_chg"] or 0.0) if am_rec else None
+            am_amt = float(am_rec["amount_yi"] or 0.0) if am_rec else None
+            pm_delta_pct = round(p1 - am_pct, 2) if (phase == "pm" and am_pct is not None) else None
+
+            reasons = []
+            score = 0.0
+            style = "观察池"
+
+            # 1. 资金流入信号
+            if f5 > 3.0 and f1 > 0:
+                score += min(35.0, f5 * 1.4)
+                reasons.append(f"5日净申购+{f5:.1f}亿")
+                style = "资金吸筹"
+            elif f1 > 1.5:
+                score += min(22.0, f1 * 1.6)
+                reasons.append(f"今日净申购+{f1:.1f}亿")
+
+            # 2. 价格趋势与午后延续性
+            if phase == "pm" and pm_delta_pct is not None and pm_delta_pct >= 0.4 and p1 > 0:
+                score += min(25.0, pm_delta_pct * 12.0)
+                reasons.append(f"午后走强+{pm_delta_pct:.2f}%")
+                style = "强势延续"
+            elif p1 >= 0.8 and p5 > 0:
+                score += min(22.0, p1 * 6.0)
+                reasons.append(f"单日涨{p1:+.2f}%·5日{p5:+.2f}%")
+                style = "强势延续"
+            elif f1 > 0.8 and p1 < -0.15:
+                score += 20.0
+                reasons.append(f"逆势吸筹(涨跌{p1:+.2f}%)")
+                style = "逆势低吸"
+
+            # 3. 流动性与折溢价风控
+            if amt1 >= 15.0:
+                score += 10.0
+                reasons.append(f"成交活跃{amt1:.1f}亿")
+            if prem is not None:
+                if prem >= 1.5:
+                    score -= 25.0
+                    reasons.append(f"高溢价+{prem:.2f}%慎追")
+                elif prem <= -0.3:
+                    score += 8.0
+                    reasons.append(f"折价{prem:.2f}%具安全边际")
+
+            if score >= 18.0 and (prem is None or prem < 2.0):
+                focus_groups.append({
+                    "id": g["id"],
+                    "name": g["name"],
+                    "category": g["category"],
+                    "score": round(score, 1),
+                    "style": style,
+                    "pct_1d": p1,
+                    "pct_5d": p5,
+                    "amt_1d": amt1,
+                    "flow_1d": f1,
+                    "flow_5d": f5,
+                    "avg_premium_pct": prem,
+                    "am_pct": am_pct,
+                    "am_amt": am_amt,
+                    "pm_delta_pct": pm_delta_pct,
+                    "reasons": reasons[:3],
+                })
+
+        focus_groups.sort(key=lambda x: x["score"], reverse=True)
+
+        focus_etfs = []
+        for x in etfs:
+            if x.get("category") in ("bond",):
+                continue
+            prem = x.get("premium_pct")
+            if prem is not None and prem >= 1.5:
+                continue  # 过滤高溢价追高标的
+            amt1 = float(x.get("amt_1d") or 0.0)
+            if amt1 < 1.5:
+                continue  # 过滤流动性过弱标的
+
+            p1 = float(x.get("pct_1d") or 0.0)
+            p5 = float(x.get("pct_5d") or 0.0)
+            vr = float(x.get("vol_ratio") or 1.0)
+            f1 = float(x.get("flow_1d") or 0.0)
+            f5 = float(x.get("flow_5d") or 0.0)
+            streak = int(x.get("streak") or 0)
+
+            am_rec = am_map.get(("etf", x["code"]))
+            am_pct = float(am_rec["pct_chg"] or 0.0) if am_rec else None
+            pm_delta_pct = round(p1 - am_pct, 2) if (phase == "pm" and am_pct is not None) else None
+
+            score = 0.0
+            reasons = []
+            tag = "均衡关注"
+
+            if vr >= 1.5 and p1 > 0.3:
+                score += min(28.0, vr * 10.0 + p1 * 4.0)
+                reasons.append(f"放量{vr:.2f}x·涨{p1:+.2f}%")
+                tag = "放量突破"
+            if f5 > 1.0 and f1 > 0:
+                score += min(26.0, f5 * 2.2)
+                reasons.append(f"5日净流+{f5:.1f}亿")
+                tag = "资金吸筹"
+            if streak >= 2:
+                score += min(16.0, streak * 5.0)
+                reasons.append(f"份额连增{streak}天")
+            if f1 > 0.3 and p1 < -0.2:
+                score += 18.0
+                reasons.append(f"逆势净申购+{f1:.2f}亿")
+                tag = "逆势低吸"
+            if phase == "pm" and pm_delta_pct is not None and pm_delta_pct >= 0.5 and p1 > 0:
+                score += min(20.0, pm_delta_pct * 10.0)
+                reasons.append(f"午后拉升+{pm_delta_pct:.2f}%")
+                tag = "尾盘强势"
+            if prem is not None and prem <= -0.3:
+                score += 8.0
+                reasons.append(f"折价{prem:.2f}%")
+
+            if score >= 20.0:
+                focus_etfs.append({
+                    "code": x["code"],
+                    "name": x["name"],
+                    "group_name": x["group_name"],
+                    "price": x.get("price"),
+                    "ask1": x.get("ask1"),
+                    "premium_pct": prem,
+                    "pct_1d": p1,
+                    "pct_5d": p5,
+                    "amt_1d": amt1,
+                    "vol_ratio": vr,
+                    "flow_1d": f1,
+                    "flow_5d": f5,
+                    "streak": streak,
+                    "pm_delta_pct": pm_delta_pct,
+                    "score": round(score, 1),
+                    "tag": tag,
+                    "reasons": reasons[:3],
+                })
+
+        focus_etfs.sort(key=lambda x: x["score"], reverse=True)
+        return {
+            "groups": focus_groups[:8],
+            "etfs": focus_etfs[:12],
+        }
+
+    def get_session_review(self, phase: str = "auto", session_date: str = "") -> dict:
+        """
+        生成午盘复盘 (phase="am") 或全天收盘复盘 (phase="pm") 报告。
+        若尚未触发定时快照，则自动用当前盘面/历史库实时生成一份即时复盘，确保随时可看。
+        """
+        snap = self.get_dashboard_snapshot(force=False)
+        chosen_phase = phase if phase in ("am", "pm") else self._auto_phase_for_review()
+        target_date = (session_date or "").strip()[:10]
+
+        with self._conn() as conn:
+            if not target_date:
+                r = conn.execute(
+                    "SELECT MAX(session_date) AS sd FROM intraday_snapshots WHERE session_phase=?",
+                    (chosen_phase,),
+                ).fetchone()
+                target_date = r["sd"] if (r and r["sd"]) else bj_now().strftime("%Y-%m-%d")
+
+            am_rows = conn.execute(
+                "SELECT * FROM intraday_snapshots WHERE session_date=? AND session_phase='am'",
+                (target_date,),
+            ).fetchall()
+            pm_rows = conn.execute(
+                "SELECT * FROM intraday_snapshots WHERE session_date=? AND session_phase='pm'",
+                (target_date,),
+            ).fetchall()
+
+        am_map = {(r["target_type"], r["target_key"]): dict(r) for r in am_rows}
+        pm_map = {(r["target_type"], r["target_key"]): dict(r) for r in pm_rows}
+
+        has_saved_snapshot = bool(pm_rows if chosen_phase == "pm" else am_rows)
+        if not has_saved_snapshot and snap.get("groups"):
+            # 若当日该时段快照尚未落库，自动保存一份即时截面，方便对比
+            self.capture_session_snapshot(chosen_phase, snap)
+            with self._conn() as conn:
+                if chosen_phase == "am":
+                    am_rows = conn.execute(
+                        "SELECT * FROM intraday_snapshots WHERE session_date=? AND session_phase='am'",
+                        (target_date,),
+                    ).fetchall()
+                    am_map = {(r["target_type"], r["target_key"]): dict(r) for r in am_rows}
+                else:
+                    pm_rows = conn.execute(
+                        "SELECT * FROM intraday_snapshots WHERE session_date=? AND session_phase='pm'",
+                        (target_date,),
+                    ).fetchall()
+                    pm_map = {(r["target_type"], r["target_key"]): dict(r) for r in pm_rows}
+
+        groups = snap.get("groups", [])
+        etfs = snap.get("etfs", [])
+
+        # 板块涨跌与资金汇总
+        by_pct = sorted(groups, key=lambda x: x.get("pct_1d") or 0.0, reverse=True)
+        top_gainers = by_pct[:5]
+        top_losers = list(reversed(by_pct[-5:])) if len(by_pct) >= 5 else []
+
+        with_share_g = [g for g in groups if g.get("has_share")]
+        by_flow = sorted(with_share_g, key=lambda x: x.get("flow_1d") or 0.0, reverse=True)
+        top_inflow = [g for g in by_flow if (g.get("flow_1d") or 0.0) > 0][:5]
+        top_outflow = [g for g in reversed(by_flow) if (g.get("flow_1d") or 0.0) < 0][:5]
+
+        total_amt = round(sum(x.get("amt_1d") or 0.0 for x in groups), 2)
+        total_flow_1d = round(sum(x.get("flow_1d") or 0.0 for x in with_share_g), 2)
+        up_groups_cnt = sum(1 for g in groups if (g.get("pct_1d") or 0.0) > 0)
+
+        # 上午 vs 全天对比（下午复盘时展示午后变化）
+        am_vs_pm = []
+        if chosen_phase == "pm" and am_map:
+            for g in groups:
+                rec = am_map.get(("group", g["id"]))
+                if rec:
+                    am_p = float(rec["pct_chg"] or 0.0)
+                    pm_p = float(g.get("pct_1d") or 0.0)
+                    am_a = float(rec["amount_yi"] or 0.0)
+                    pm_a = float(g.get("amt_1d") or 0.0)
+                    am_vs_pm.append({
+                        "id": g["id"],
+                        "name": g["name"],
+                        "am_pct": round(am_p, 2),
+                        "pm_pct": round(pm_p, 2),
+                        "pm_shift_pct": round(pm_p - am_p, 2),
+                        "am_amt": round(am_a, 1),
+                        "pm_amt": round(pm_a, 1),
+                    })
+            am_vs_pm.sort(key=lambda x: abs(x["pm_shift_pct"]), reverse=True)
+
+        candidates = self._score_investment_candidates(groups, etfs, am_map, chosen_phase)
+
+        phase_title = "上午半日复盘（午间休市）" if chosen_phase == "am" else "全天收盘复盘（盘后总结）"
+        summary_line = (
+            f"{target_date} {phase_title}：监控 {len(groups)} 个方向中 {up_groups_cnt} 个上涨，"
+            f"代表 ETF 合计成交 {total_amt:.1f} 亿"
+            + (f"，最新份额日合计净申购 {total_flow_1d:+.2f} 亿" if with_share_g else "")
+            + ("（已对比上午半日截面）" if (chosen_phase == "pm" and am_map) else "")
+        )
+
+        return {
+            "session_date": target_date,
+            "phase": chosen_phase,
+            "phase_title": phase_title,
+            "has_saved_snapshot": has_saved_snapshot,
+            "has_am_comparison": bool(chosen_phase == "pm" and am_map),
+            "has_pm_snapshot": bool(pm_rows),
+            "summary_line": summary_line,
+            "metrics": {
+                "total_groups": len(groups),
+                "up_groups": up_groups_cnt,
+                "total_amt_yi": total_amt,
+                "total_flow_1d_yi": total_flow_1d,
+                "share_date": snap.get("share_date") or "--",
+            },
+            "top_gainers": top_gainers,
+            "top_losers": top_losers,
+            "top_inflow": top_inflow,
+            "top_outflow": top_outflow,
+            "am_vs_pm": am_vs_pm[:8],
+            "candidates": candidates,
+            "disclaimer": "以下标的基于盘面涨跌、成交放量、官方份额净申购及折溢价规则自动筛选，仅作研究与盯盘参考，不构成投资建议。",
+        }
+
+
+    def get_dynamic_valuations(self, kline_map: Dict[str, List[dict]], quotes: dict) -> Dict[str, dict]:
+        """
+        基于基准估值 + 标的/指数近1年相对高低位动态微调 PE/PB 历史分位数，使估值随市场行情滚动。
+        """
+        dyn = {}
+        for gid, base in BENCHMARK_VALUATIONS.items():
+            item = dict(base)
+            item["as_of"] = VALUATION_AS_OF
+            # 找该分组参考K线
+            ref_tx = None
+            if gid == "hs300":
+                ref_tx = "sh000300"
+            elif gid == "sz50":
+                ref_tx = "sh000016"
+            elif gid == "zz500":
+                ref_tx = "sh000905"
+            elif gid == "zz1000":
+                ref_tx = "sh000852"
+            elif gid == "cyb":
+                ref_tx = "sz399006"
+            elif gid == "kc50":
+                ref_tx = "sh000688"
+            elif gid == "semi":
+                ref_tx = "sh512480"
+            elif gid == "div_lv":
+                ref_tx = "sh512890"
+            elif gid == "gold":
+                ref_tx = "sh518880"
+
+            base_pct = float(base.get("pe_pct") or 50.0)
+            if ref_tx and kline_map.get(ref_tx):
+                closes = [x["close"] for x in kline_map[ref_tx][-250:] if x.get("close") and x["close"] > 0]
+                q = quotes.get(ref_tx)
+                cur = (q and q.get("price")) or (closes[-1] if closes else 0.0)
+                if len(closes) >= 20 and cur > 0:
+                    lo, hi = min(closes), max(closes)
+                    if hi > lo:
+                        pos_1y = (cur - lo) / (hi - lo) * 100.0
+                        # 融合基准分位与近1年区间位置，保持合理平稳
+                        adj_pct = round(base_pct * 0.65 + pos_1y * 0.35, 1)
+                        adj_pct = max(2.0, min(98.5, adj_pct))
+                        item["pe_pct"] = adj_pct
+                        if base.get("pe") and base["pe"] > 0:
+                            item["pe"] = round(float(base["pe"]) * (0.85 + adj_pct / 100.0 * 0.3), 1)
+                        if adj_pct <= 15.0:
+                            item["status"] = "极度低估"
+                        elif adj_pct <= 32.0:
+                            item["status"] = "低估"
+                        elif adj_pct <= 68.0:
+                            item["status"] = "合理"
+                        elif adj_pct <= 85.0:
+                            item["status"] = "偏高"
+                        else:
+                            item["status"] = "极度高估"
+            dyn[gid] = item
+        return dyn
+
+    def get_trade_logs(self, limit: int = 50) -> List[dict]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT id, code, name, op_type, price, amount_yuan, reason, created_at FROM trade_logs ORDER BY id DESC LIMIT ?",
+                (int(limit),),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def add_trade_log(self, code: str, op_type: str, price: float, amount_yuan: float, reason: str = "") -> dict:
+        c = str(code).strip().zfill(6)
+        if not c.isdigit() or len(c) != 6:
+            return {"ok": False, "message": "基金代码必须为6位数字"}
+        _, etf_meta, _ = self.get_universe()
+        nm = (etf_meta.get(c) or {}).get("name") or f"ETF-{c}"
+        op = str(op_type or "加仓").strip()
+        pr = max(float(price or 0.0), 0.0)
+        amt = max(float(amount_yuan or 0.0), 0.0)
+        rsn = str(reason or "").strip() or "按估值与资金纪律执行"
+        now_s = bj_now().strftime("%Y-%m-%d %H:%M:%S")
+        with self.lock, self._conn() as conn:
+            conn.execute(
+                "INSERT INTO trade_logs (code, name, op_type, price, amount_yuan, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (c, nm, op, pr, amt, rsn, now_s),
+            )
+            conn.commit()
+        return {"ok": True, "message": f"已记录 {c} {op} 笔记"}
+
+    def delete_trade_log(self, log_id: int) -> dict:
+        with self.lock, self._conn() as conn:
+            conn.execute("DELETE FROM trade_logs WHERE id=?", (int(log_id),))
+            conn.commit()
+        return {"ok": True, "message": "调仓记录已删除"}
 
     @staticmethod
     def _f(v) -> float:

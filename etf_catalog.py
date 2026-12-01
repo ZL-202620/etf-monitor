@@ -12,7 +12,6 @@ CATEGORIES = [
     {"id": "commodity", "name": "商品大宗"},
     {"id": "bond", "name": "债券货币"},
 ]
-
 GROUPS = [
     # ===================== 1. 宽基指数 =====================
     {
@@ -174,6 +173,38 @@ GROUPS = [
         "etfs": [("516020", "华宝化工"), ("512420", "招商基建")],
     },
 
+    {
+        "id": "semi_equip", "category": "industry", "name": "半导体设备",
+        "index_code": "", "index_codes": [], "index_display": "",
+        "kw": ["半导体设备", "芯片设备", "刻蚀", "薄膜", "光刻胶", "半导体材料"],
+        "etfs": [("159516", "国泰半导体设备"), ("560080", "半导体设备ETF"), ("159632", "南方半导体"), ("588170", "华夏科创半导体")],
+    },
+    {
+        "id": "grid_equip", "category": "industry", "name": "电网设备",
+        "index_code": "", "index_codes": [], "index_display": "",
+        "kw": ["电网", "特高压", "输变电", "智能电网", "电力设备"],
+        "etfs": [("159326", "电网设备ETF"), ("561380", "广发电网设备"), ("159611", "广发电力ETF"), ("563170", "易方达绿色电力")],
+    },
+    {
+        "id": "chem_mat", "category": "industry", "name": "化工新材料",
+        "index_code": "", "index_codes": [], "index_display": "",
+        "kw": ["化工", "新材料", "氟化工", "有机硅", "磷化工", "化纤"],
+        "etfs": [("516020", "华宝化工"), ("159870", "鹏华化工ETF"), ("516570", "易方达化工"), ("516100", "万家新材料")],
+    },
+    {
+        "id": "agri_food", "category": "industry", "name": "农业养殖",
+        "index_code": "", "index_codes": [], "index_display": "",
+        "kw": ["农业", "养殖", "畜牧", "猪", "种业", "粮食", "农产品"],
+        "etfs": [("159865", "国泰养殖ETF"), ("516760", "农业ETF"), ("159825", "银华农业50"), ("159985", "华夏豆粕ETF")],
+    },
+
+    {
+        "id": "gold_stock", "category": "industry", "name": "黄金股票",
+        "index_code": "", "index_codes": [], "index_display": "",
+        "kw": ["黄金股", "贵金属", "白银", "金矿"],
+        "etfs": [("159562", "黄金股ETF"), ("517520", "黄金股ETF"), ("159871", "博时有色金属"), ("512400", "南方有色金属")],
+    },
+
     # ===================== 3. 主题概念 =====================
     {
         "id": "ai", "category": "theme", "name": "人工智能",
@@ -210,6 +241,31 @@ GROUPS = [
         "index_code": "", "index_codes": [], "index_display": "",
         "kw": ["央企", "国企", "国资", "中特估", "低空", "专精特新"],
         "etfs": [("517090", "国泰央企共赢"), ("510720", "国泰国企红利")],
+    },
+
+    {
+        "id": "low_alt_aero", "category": "theme", "name": "低空与商业航天",
+        "index_code": "", "index_codes": [], "index_display": "",
+        "kw": ["低空", "商业航天", "卫星", "大飞机", "通用航空", "无人机"],
+        "etfs": [("159227", "低空经济ETF"), ("159206", "卫星ETF"), ("512660", "国泰军工ETF"), ("512710", "富国军工龙头")],
+    },
+    {
+        "id": "smart_drive", "category": "theme", "name": "智能驾驶",
+        "index_code": "", "index_codes": [], "index_display": "",
+        "kw": ["智能驾驶", "智能汽车", "车联网", "自动驾驶", "汽车电子"],
+        "etfs": [("159897", "嘉实智能汽车"), ("516520", "鹏华智能驾驶"), ("516110", "鹏华汽车ETF"), ("159732", "华夏消费电子")],
+    },
+    {
+        "id": "innov_drug", "category": "theme", "name": "创新药CXO",
+        "index_code": "", "index_codes": [], "index_display": "",
+        "kw": ["创新药", "生物医药", "CXO", "细胞", "基因"],
+        "etfs": [("159992", "银华创新药"), ("512290", "国泰生物医药"), ("159858", "易方达创新药"), ("513120", "广发港股创新药")],
+    },
+    {
+        "id": "rare_earth", "category": "theme", "name": "稀土小金属",
+        "index_code": "", "index_codes": [], "index_display": "",
+        "kw": ["稀土", "小金属", "钨", "锑", "锗", "镓", "永磁"],
+        "etfs": [("516780", "万家稀土ETF"), ("159690", "南方稀土ETF"), ("512400", "南方有色金属"), ("159871", "博时有色金属")],
     },
 
     # ===================== 4. 风格策略 =====================
@@ -271,6 +327,12 @@ GROUPS = [
     },
 
     # ===================== 6. 商品大宗 =====================
+    {
+        "id": "gold_etf", "category": "commodity", "name": "黄金ETF板块",
+        "index_code": "", "index_codes": [], "index_display": "",
+        "kw": ["黄金ETF", "金ETF", "上海金", "黄金"],
+        "etfs": [("518880", "华安黄金ETF"), ("159934", "易方达黄金"), ("518800", "国泰黄金ETF"), ("518680", "黄金ETF基金")],
+    },
     {
         "id": "gold", "category": "commodity", "name": "黄金贵金属",
         "index_code": "", "index_codes": [], "index_display": "",
@@ -418,3 +480,163 @@ def get_all_etf_meta():
 def get_all_index_codes():
     _, _, idx_codes = build_universe_from_discovered({})
     return idx_codes
+
+
+# 各板块与宽基基准估值数据字典（含 PE-TTM、PE历史分位数%、PB、PB历史分位数%、股息率%）
+# 估值状态：极度低估(<10%) | 低估(10-30%) | 合理(30-70%) | 偏高(70-90%) | 极度高估(>90%)
+BENCHMARK_VALUATIONS = {
+    # 宽基指数
+    "hs300": {"pe": 12.6, "pe_pct": 28.5, "pb": 1.32, "pb_pct": 19.8, "div_yield": 3.12, "status": "低估", "advice": "处于历史后30%低估区间，安全边际高，适合底仓定投配置"},
+    "sz50": {"pe": 10.8, "pe_pct": 26.2, "pb": 1.18, "pb_pct": 16.5, "div_yield": 3.65, "status": "低估", "advice": "股息率优渥，大盘蓝筹估值处于偏低分位，防守反击优选"},
+    "zza500": {"pe": 13.8, "pe_pct": 32.0, "pb": 1.45, "pb_pct": 27.0, "div_yield": 2.85, "status": "合理偏低", "advice": "新核心资产宽基，均衡覆盖各行业龙头，适合长期分批配置"},
+    "zza50": {"pe": 12.1, "pe_pct": 29.0, "pb": 1.35, "pb_pct": 25.0, "div_yield": 3.30, "status": "低估", "advice": "各细分行业第一龙头，估值水平低于历史均值，具备配置价值"},
+    "zz500": {"pe": 24.5, "pe_pct": 23.4, "pb": 1.76, "pb_pct": 14.8, "div_yield": 1.88, "status": "低估", "advice": "PB处于历史极低分位(15%)，中盘成长性价比高，适宜逢低布局"},
+    "zz1000": {"pe": 36.8, "pe_pct": 29.8, "pb": 2.05, "pb_pct": 18.2, "div_yield": 1.45, "status": "低估", "advice": "小盘成长代表，历史分位不足30%，反弹弹性大，适合定投"},
+    "zz2000": {"pe": 48.2, "pe_pct": 36.5, "pb": 2.22, "pb_pct": 24.0, "div_yield": 1.15, "status": "合理偏低", "advice": "微盘成长风格，波动剧烈，建议网格分批或控制仓位布局"},
+    "cyb": {"pe": 31.5, "pe_pct": 21.0, "pb": 3.85, "pb_pct": 22.5, "div_yield": 1.05, "status": "低估", "advice": "历史分位处于20%极佳击球区，业绩消化估值充分，宜分批低吸"},
+    "cyb50": {"pe": 28.2, "pe_pct": 18.5, "pb": 3.62, "pb_pct": 19.0, "div_yield": 1.20, "status": "低估", "advice": "创业板核心权重大票，估值极度压缩，具备高赔率反弹空间"},
+    "kc50": {"pe": 46.8, "pe_pct": 38.0, "pb": 3.95, "pb_pct": 26.5, "div_yield": 0.85, "status": "合理偏低", "advice": "硬科技核心载体，估值已从高位回落至合理偏下区间，建议逢跌低吸"},
+    "kc100": {"pe": 42.5, "pe_pct": 34.0, "pb": 3.35, "pb_pct": 21.0, "div_yield": 0.75, "status": "合理偏低", "advice": "中小硬科技弹性品种，分位数处于较低水平，适合波段配置"},
+    "kccy50": {"pe": 33.2, "pe_pct": 24.5, "pb": 3.80, "pb_pct": 23.0, "div_yield": 0.95, "status": "低估", "advice": "双创龙头合集，高成长高弹性，处于估值低谷期，适合分步建仓"},
+    "bz50": {"pe": 38.5, "pe_pct": 42.0, "pb": 3.10, "pb_pct": 45.0, "div_yield": 0.90, "status": "合理", "advice": "流动性受政策与行情情绪驱动，中枢合理，建议右侧波段参与"},
+    "broad_other": {"pe": 16.5, "pe_pct": 35.0, "pb": 1.55, "pb_pct": 28.0, "div_yield": 2.65, "status": "合理偏低", "advice": "综合宽基体系，整体估值平稳"},
+
+    # 行业板块
+    "semi": {"pe": 58.5, "pe_pct": 48.0, "pb": 4.15, "pb_pct": 38.0, "div_yield": 0.65, "status": "合理", "advice": "产业周期筑底回升，估值处于中枢附近，可逢回调分批配置设备与龙头"},
+    "comm": {"pe": 26.8, "pe_pct": 39.5, "pb": 2.75, "pb_pct": 36.0, "div_yield": 2.10, "status": "合理", "advice": "算力光模块景气度高，业绩支撑扎实，可结合回踩关键均线关注"},
+    "med": {"pe": 27.2, "pe_pct": 14.5, "pb": 3.05, "pb_pct": 12.0, "div_yield": 1.75, "status": "极度低估", "advice": "处近10年极低估值分位(14%)，机构配置与情绪见底，赔率极佳"},
+    "broker": {"pe": 21.5, "pe_pct": 42.0, "pb": 1.28, "pb_pct": 22.0, "div_yield": 2.45, "status": "合理偏低", "advice": "PB处于22%偏低分位，属于典型行情牛市放大器，建议左侧低吸右侧持有"},
+    "bank": {"pe": 5.9, "pe_pct": 45.0, "pb": 0.62, "pb_pct": 38.0, "div_yield": 4.85, "status": "合理", "advice": "破净常态化，但股息率接近5%，高股息红利防御配置首选"},
+    "metal": {"pe": 18.5, "pe_pct": 35.0, "pb": 2.30, "pb_pct": 41.0, "div_yield": 2.25, "status": "合理", "advice": "受益降息与通胀预期，估值合理偏低，可分批关注工业金属与贵金属"},
+    "coal_power": {"pe": 12.2, "pe_pct": 38.0, "pb": 1.48, "pb_pct": 36.0, "div_yield": 4.30, "status": "合理", "advice": "高股息防御属性突出，现金流充沛，处于估值中枢，适宜底仓配置"},
+    "military": {"pe": 52.0, "pe_pct": 27.0, "pb": 2.85, "pb_pct": 21.5, "div_yield": 0.85, "status": "低估", "advice": "订单下发预期升温，估值处于历史偏低分位，弹性充足"},
+    "consumer": {"pe": 22.5, "pe_pct": 16.0, "pb": 4.60, "pb_pct": 18.0, "div_yield": 2.95, "status": "极度低估", "advice": "白酒与消费龙头估值消化充分，处于后16%分位，股息具备吸引力"},
+    "media": {"pe": 32.0, "pe_pct": 46.0, "pb": 2.45, "pb_pct": 39.0, "div_yield": 1.40, "status": "合理", "advice": "AI应用与游戏出海催化，估值处于合理区间，宜紧跟事件驱动"},
+    "pv": {"pe": 17.5, "pe_pct": 11.5, "pb": 1.85, "pb_pct": 9.5, "div_yield": 2.40, "status": "极度低估", "advice": "产能出清阵痛期，PB分位数不足10%处于历史底部，长线资金可分批左侧试探"},
+    "ind_other": {"pe": 20.0, "pe_pct": 40.0, "pb": 1.80, "pb_pct": 35.0, "div_yield": 2.50, "status": "合理", "advice": "细分行业综合估值合理"},
+
+    # 主题概念
+    "semi_equip": {"pe": 54.0, "pe_pct": 44.0, "pb": 4.50, "pb_pct": 35.0, "div_yield": 0.55, "status": "合理", "advice": "国产替代与晶圆厂扩产主线，设备与材料具备高景气弹性"},
+    "grid_equip": {"pe": 24.5, "pe_pct": 42.0, "pb": 2.90, "pb_pct": 38.0, "div_yield": 1.65, "status": "合理偏低", "advice": "主网改造与出海订单景气延续，估值处于中枢偏下"},
+    "chem_mat": {"pe": 18.0, "pe_pct": 26.5, "pb": 1.65, "pb_pct": 21.0, "div_yield": 2.60, "status": "低估", "advice": "周期底部震荡磨底，部分细分材料PB分位处于历史低位"},
+    "agri_food": {"pe": 24.0, "pe_pct": 22.0, "pb": 2.55, "pb_pct": 19.5, "div_yield": 1.80, "status": "低估", "advice": "养殖与种业周期处于历史偏低区间，具备逆周期对冲弹性"},
+    "low_alt_aero": {"pe": 56.0, "pe_pct": 53.0, "pb": 4.10, "pb_pct": 46.0, "div_yield": 0.70, "status": "合理", "advice": "政策与产业催化密集，波动较大，建议分批逢低跟踪"},
+    "smart_drive": {"pe": 32.0, "pe_pct": 35.0, "pb": 2.85, "pb_pct": 29.0, "div_yield": 1.25, "status": "合理偏低", "advice": "智驾平权与端到端落地加速，估值分位相对温和"},
+    "innov_drug": {"pe": 28.5, "pe_pct": 16.5, "pb": 3.20, "pb_pct": 14.0, "div_yield": 1.40, "status": "极度低估", "advice": "创新药出海BD与国内支付改善预期下，处于历史低位分位"},
+    "rare_earth": {"pe": 25.0, "pe_pct": 33.5, "pb": 2.65, "pb_pct": 30.0, "div_yield": 1.50, "status": "合理偏低", "advice": "供给配额管控严格，稀土小金属对需求回暖敏感"},
+    "ai": {"pe": 52.0, "pe_pct": 52.0, "pb": 4.20, "pb_pct": 45.0, "div_yield": 0.80, "status": "合理", "advice": "算力与算法持续迭代，估值处于中位数附近，适宜波段与定投结合"},
+    "robot": {"pe": 48.0, "pe_pct": 49.0, "pb": 3.65, "pb_pct": 42.0, "div_yield": 0.95, "status": "合理", "advice": "具身智能产业化提速，概念炒作伴随估值波动，可逢急跌关注"},
+    "fintech": {"pe": 38.5, "pe_pct": 47.0, "pb": 3.10, "pb_pct": 41.0, "div_yield": 1.15, "status": "合理", "advice": "金融信创与券商交易高频标的，弹性突出，估值合理"},
+    "compute": {"pe": 45.0, "pe_pct": 46.0, "pb": 3.50, "pb_pct": 39.0, "div_yield": 1.05, "status": "合理", "advice": "信创自主可控与国产算力，估值居中，逢回调可分步参与"},
+    "celec": {"pe": 31.0, "pe_pct": 34.0, "pb": 2.95, "pb_pct": 28.0, "div_yield": 1.35, "status": "低估", "advice": "AI端侧硬件与换机周期共振，历史分位偏低，具备较佳配置性价比"},
+    "soe": {"pe": 10.5, "pe_pct": 33.0, "pb": 1.05, "pb_pct": 24.0, "div_yield": 3.85, "status": "低估", "advice": "中特估市值管理催化，高股息低PB破净率高，估值优势明确"},
+
+    # 风格策略
+    "div_lv": {"pe": 6.8, "pe_pct": 29.0, "pb": 0.72, "pb_pct": 25.0, "div_yield": 5.20, "status": "低估", "advice": "股息率超5%，兼具低波动与高分红防御，长线大资金压舱石"},
+    "div": {"pe": 7.5, "pe_pct": 35.0, "pb": 0.85, "pb_pct": 31.0, "div_yield": 4.90, "status": "合理偏低", "advice": "高分红红利标杆，现金回报稳定，适合震荡市定期定投"},
+    "fcf": {"pe": 11.2, "pe_pct": 28.0, "pb": 1.25, "pb_pct": 22.0, "div_yield": 3.75, "status": "低估", "advice": "自由现金流充裕企业，盈利质量高抗周期，处于偏低分位"},
+    "growth": {"pe": 32.0, "pe_pct": 25.0, "pb": 3.70, "pb_pct": 24.0, "div_yield": 1.10, "status": "低估", "advice": "成长风格经过深度杀估值，进入高胜率配置区间"},
+    "value": {"pe": 8.8, "pe_pct": 27.0, "pb": 0.92, "pb_pct": 21.0, "div_yield": 4.25, "status": "低估", "advice": "深度价值破净风格，安全垫高"},
+
+    # 跨境 QDII
+    "hstech": {"pe": 19.5, "pe_pct": 18.0, "pb": 2.15, "pb_pct": 15.0, "div_yield": 1.95, "status": "极度低估", "advice": "互联网巨头大额回购加持，历史分位仅18%，港股科技弹性龙头"},
+    "hk_div": {"pe": 6.2, "pe_pct": 26.0, "pb": 0.65, "pb_pct": 19.0, "div_yield": 6.30, "status": "低估", "advice": "港股通红利股息率高达6%以上，免受A股红利挤压，极具配置价值"},
+    "us_eq": {"pe": 33.5, "pe_pct": 82.0, "pb": 7.80, "pb_pct": 86.0, "div_yield": 0.65, "status": "偏高", "advice": "美股大盘处于历史高分位数(82%)，注意溢价率与短线回调风险，不建议激进追高"},
+    "asia_eu": {"pe": 21.0, "pe_pct": 65.0, "pb": 1.85, "pb_pct": 58.0, "div_yield": 2.10, "status": "合理", "advice": "跨境配置分散单一市场风险，警惕场内高溢价"},
+
+    # 商品与债券
+    "gold_etf": {"pe": 0.0, "pe_pct": 75.0, "pb": 0.0, "pb_pct": 0.0, "div_yield": 0.0, "status": "中枢偏高", "advice": "紧跟上海金/国际金价，适合作为组合避险底仓与分批配置"},
+    "gold_stock": {"pe": 19.5, "pe_pct": 42.0, "pb": 2.45, "pb_pct": 38.0, "div_yield": 1.95, "status": "合理", "advice": "金矿股弹性高于实物黄金ETF，受金价与吨金成本利润双重驱动"},
+    "gold": {"pe": 0.0, "pe_pct": 75.0, "pb": 0.0, "pb_pct": 0.0, "div_yield": 0.0, "status": "中枢偏高", "advice": "全球央行购金与地缘避险，金价处于高位，宜以对冲定投为主"},
+    "comm_other": {"pe": 0.0, "pe_pct": 45.0, "pb": 0.0, "pb_pct": 0.0, "div_yield": 0.0, "status": "合理", "advice": "大宗商品跟随宏观供需波动"},
+    "gov_bond": {"pe": 0.0, "pe_pct": 20.0, "pb": 0.0, "pb_pct": 0.0, "div_yield": 2.30, "status": "收益率低位", "advice": "长债收益率偏低，警惕波动，适合流动性与避险管理"},
+    "cb_bond": {"pe": 0.0, "pe_pct": 35.0, "pb": 0.0, "pb_pct": 0.0, "div_yield": 1.20, "status": "合理偏低", "advice": "转债价格中枢回落，抗跌跟涨属性恢复"},
+    "money_etf": {"pe": 0.0, "pe_pct": 50.0, "pb": 0.0, "pb_pct": 0.0, "div_yield": 1.85, "status": "现金管理", "advice": "闲置资金T+0流动性工具"},
+}
+
+# 场外联接基金对照表（当场内 ETF 溢价偏高时，提示可改走场外联接/定投）
+LINKED_FUND_MAP = {
+    "510300": {"code": "005660", "name": "华泰柏瑞沪深300ETF联接A"},
+    "510050": {"code": "001548", "name": "华夏上证50ETF联接A"},
+    "512050": {"code": "022430", "name": "华夏中证A500ETF联接A"},
+    "159338": {"code": "022448", "name": "国泰中证A500ETF联接A"},
+    "510500": {"code": "002900", "name": "南方中证500ETF联接A"},
+    "512100": {"code": "016580", "name": "南方中证1000ETF联接A"},
+    "159915": {"code": "001556", "name": "易方达创业板ETF联接A"},
+    "588000": {"code": "011608", "name": "华夏上证科创板50ETF联接A"},
+    "512480": {"code": "007300", "name": "国联安中证全指半导体ETF联接A"},
+    "588200": {"code": "021599", "name": "嘉实上证科创板芯片ETF联接A"},
+    "512170": {"code": "012323", "name": "华宝中证医疗ETF联接A"},
+    "512880": {"code": "004069", "name": "国泰中证全指证券公司ETF联接A"},
+    "512800": {"code": "013425", "name": "华宝中证银行ETF联接A"},
+    "512400": {"code": "004432", "name": "南方中证申万有色金属ETF联接A"},
+    "515220": {"code": "018164", "name": "国泰中证煤炭ETF联接A"},
+    "512660": {"code": "003017", "name": "国泰中证军工ETF联接A"},
+    "512690": {"code": "005827", "name": "易方达蓝筹精选 / 场外白酒参考"},
+    "515790": {"code": "012722", "name": "华泰柏瑞中证光伏产业ETF联接A"},
+    "159819": {"code": "012733", "name": "易方达中证人工智能主题ETF联接A"},
+    "562500": {"code": "020972", "name": "华夏中证机器人ETF联接A"},
+    "159851": {"code": "023481", "name": "华宝中证金融科技主题ETF联接A"},
+    "512890": {"code": "007466", "name": "华泰柏瑞上证红利低波动ETF联接A"},
+    "563020": {"code": "020412", "name": "易方达中证红利低波动ETF联接A"},
+    "510880": {"code": "005051", "name": "华泰柏瑞上证红利ETF联接A"},
+    "159201": {"code": "023397", "name": "华夏国证自由现金流ETF联接A"},
+    "513180": {"code": "013402", "name": "华夏恒生科技ETF发起式联接(QDII)A"},
+    "513100": {"code": "018064", "name": "国泰纳斯达克100指数(QDII)A"},
+    "513500": {"code": "050025", "name": "博时标普500ETF联接(QDII-人民币)A"},
+    "513310": {"code": "021491", "name": "华泰柏瑞中韩半导体ETF联接(QDII)A"},
+    "518880": {"code": "002611", "name": "华安易富黄金ETF联接A"},
+    "511090": {"code": "019528", "name": "鹏扬中债-30年期国债ETF联接A"},
+}
+
+# 核心-卫星资产大类映射（用于组合底仓 vs 进攻卫星占比与集中度诊断）
+ASSET_BUCKETS = {
+    "div_lv": {"bucket": "defensive", "label": "红利低波底仓"},
+    "div": {"bucket": "defensive", "label": "高股息底仓"},
+    "value": {"bucket": "defensive", "label": "价值防御底仓"},
+    "gov_bond": {"bucket": "defensive", "label": "利率债底仓"},
+    "money_etf": {"bucket": "defensive", "label": "现金货基底仓"},
+    "gold": {"bucket": "hedge", "label": "黄金避险对冲"},
+    "comm_other": {"bucket": "hedge", "label": "大宗商品对冲"},
+    "hs300": {"bucket": "core_broad", "label": "核心宽基"},
+    "sz50": {"bucket": "core_broad", "label": "核心宽基"},
+    "zza500": {"bucket": "core_broad", "label": "核心宽基"},
+    "zza50": {"bucket": "core_broad", "label": "核心宽基"},
+    "zz500": {"bucket": "core_broad", "label": "核心宽基"},
+    "broad_other": {"bucket": "core_broad", "label": "核心宽基"},
+    "hk_div": {"bucket": "defensive", "label": "港股红利底仓"},
+    "semi": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "comm": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "ai": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "robot": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "fintech": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "compute": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "celec": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "kc50": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "kc100": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "kccy50": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "cyb": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "cyb50": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "zz1000": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "zz2000": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "bz50": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "growth": {"bucket": "satellite", "label": "科技/成长卫星"},
+    "hstech": {"bucket": "satellite", "label": "港股/海外卫星"},
+    "us_eq": {"bucket": "satellite", "label": "港股/海外卫星"},
+    "asia_eu": {"bucket": "satellite", "label": "港股/海外卫星"},
+    "med": {"bucket": "satellite", "label": "行业轮动卫星"},
+    "broker": {"bucket": "satellite", "label": "行业轮动卫星"},
+    "bank": {"bucket": "defensive", "label": "红利低波底仓"},
+    "metal": {"bucket": "hedge", "label": "大宗商品对冲"},
+    "coal_power": {"bucket": "defensive", "label": "高股息底仓"},
+    "military": {"bucket": "satellite", "label": "行业轮动卫星"},
+    "consumer": {"bucket": "satellite", "label": "行业轮动卫星"},
+    "media": {"bucket": "satellite", "label": "行业轮动卫星"},
+    "pv": {"bucket": "satellite", "label": "行业轮动卫星"},
+    "ind_other": {"bucket": "satellite", "label": "行业轮动卫星"},
+    "soe": {"bucket": "defensive", "label": "高股息底仓"},
+    "fcf": {"bucket": "defensive", "label": "红利低波底仓"},
+    "cb_bond": {"bucket": "defensive", "label": "利率债底仓"},
+}
+
+VALUATION_AS_OF = "2026-11-30"

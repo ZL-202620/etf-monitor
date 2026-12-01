@@ -8,7 +8,7 @@ import json
 import os
 
 from data_engine import DataEngine, bj_now
-from etf_catalog import CATEGORIES
+from etf_catalog import CATEGORIES, BENCHMARK_VALUATIONS, LINKED_FUND_MAP, ASSET_BUCKETS, VALUATION_AS_OF
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DOCS_DATA_DIR = os.path.join(BASE_DIR, "docs", "data")
@@ -196,6 +196,10 @@ def export_static_data(engine: DataEngine, fetch_nav: bool = False) -> dict:
         },
         "categories": CATEGORIES,
         "groups": groups,
+        "valuations": BENCHMARK_VALUATIONS,
+        "valuation_as_of": VALUATION_AS_OF,
+        "linked_funds": LINKED_FUND_MAP,
+        "asset_buckets": ASSET_BUCKETS,
         "fallback_nav": fallback_nav,
         "kline_dates": recent_k_dates,
         "klines": recent_klines,
